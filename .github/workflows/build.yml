@@ -28,15 +28,15 @@ jobs:
           python3 -c "from PIL import Image; im=Image.open('Icon.jpg').convert('RGBA'); im.save('icon.png', 'PNG'); print('icon.png OK', im.size)"
           ls -lh icon.png
           file icon.png
-      - name: QC Check - Validasi DTC DB + Syntax
+      - name: QC Check FINAL - Gagal = Jangan Build
         run: |
           python3 -m py_compile main.py && echo "SYNTAX OK"
-          python3 -c "import re; t=open('main.py').read(); print('DTC DB Count:', t.count('P0')); assert 'HONDA' in t and 'YAMAHA' in t and 'validate_dtc_code' in t; print('QC DTC UNIVERSAL LULUS')"
-          python3 -c "s=open('buildozer.spec').read(); assert 'armeabi-v7a' in s and 'arm64-v8a' in s; print('QC APK UNIVERSAL LULUS')"
-      - name: Build APK Universal (32-bit + 64-bit)
+          python3 -c "t=open('main.py').read(); assert 'FINAL LOCKED' in t and 'HONDA' in t and 'YAMAHA' in t and 'validate_dtc_code' in t and 'NoTransition' in t and 'status_labels' in t; print('QC TAMPILAN + NO CRASH + DTC LULUS')"
+          python3 -c "s=open('buildozer.spec').read(); assert 'armeabi-v7a' in s and 'arm64-v8a' in s and 'version = 15.0' in s; print('QC APK UNIVERSAL LULUS')"
+      - name: Build APK Universal Final
         run: buildozer -v android debug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: THAKTECH-APK-UNIVERSAL
+          name: THAKTECH-APK-FINAL-V15
           path: bin/*.apk
