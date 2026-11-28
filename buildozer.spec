@@ -4,13 +4,14 @@ package.name = thaktech
 package.domain = org.thaktech
 source.dir = .
 source.include_exts = py,png,jpg,kv,json,ttf,txt,db
-version = 13.0
+version = 14.0
 requirements = python3,kivy==2.2.1,pyjnius
 orientation = portrait
 fullscreen = 0
 icon.filename = %(source.dir)s/icon.png
 android.permissions = INTERNET,BLUETOOTH,BLUETOOTH_ADMIN,BLUETOOTH_CONNECT,BLUETOOTH_SCAN,ACCESS_FINE_LOCATION,ACCESS_COARSE_LOCATION
-android.archs = arm64-v8a
+# QC UNIVERSAL: 32-bit + 64-bit - SEMUA HP BISA INSTALL
+android.archs = armeabi-v7a,arm64-v8a
 android.api = 33
 android.minapi = 21
 android.ndk = 25b
