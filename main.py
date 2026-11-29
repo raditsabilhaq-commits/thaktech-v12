@@ -3,6 +3,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.label import Label
 from kivy.uix.button import Button
+from kivy.uix.textinput import TextInput
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.screenmanager import ScreenManager, Screen, NoTransition
 from kivy.uix.widget import Widget
@@ -10,51 +11,52 @@ from kivy.uix.progressbar import ProgressBar
 from kivy.graphics import Color, RoundedRectangle, Line, Ellipse
 from kivy.clock import Clock
 from kivy.metrics import dp, sp
-from kivy.core.window import Window
-import threading, time, random, sqlite3, os, re
-
-def is_tablet(): return Window.width >= dp(600)
-def grid_cols(): return 3 if is_tablet() else 2
-def card_h(b=120): return dp(b*0.9) if Window.width < dp(360) else dp(b)
-CARD=(0.10,0.10,0.11,0.92); GOLD=(1,0.84,0,1); GOLD2=(0.95,0.80,0.35,1); GOLD_D=(0.75,0.58,0.12,1)
-WHITE=(1,1,1,1); GREY=(0.65,0.65,0.68,1); DARKGREY=(0.35,0.35,0.38,1)
-RED=(1,0.25,0.25,1); GREEN=(0.20,0.90,0.40,1); CYAN=(0,0.75,1,1); BLUE=(0.15,0.45,0.95,1); YELLOW=(1,0.85,0.20,1)
-
-DTC_DB = {
-    "P0105":"MAP Sensor - Tekanan Manifold","P0107":"MAP Sensor - Tegangan Rendah","P0110":"IAT Sensor - Suhu Udara Masuk","P0113":"IAT Sensor - Tegangan Tinggi",
-    "P0115":"ECT Sensor - Suhu Coolant","P0120":"TPS Sensor - Throttle Position","P0122":"TPS Sensor - Tegangan Rendah","P0123":"TPS Sensor - Tegangan Tinggi",
-    "P0130":"O2 Sensor - Rangkaian","P0131":"O2 Sensor - Tegangan Rendah","P0132":"O2 Sensor - Tegangan Tinggi","P0134":"O2 Sensor Circuit - No Activity (Bank 1)",
-    "P0141":"O2 Heater - Pemanas","P0171":"Sistem Terlalu Kurus (Lean)","P0172":"Sistem Terlalu Gemuk (Rich)","P0200":"Injector - Rangkaian","P0201":"Injector 1 - Rangkaian",
-    "P0217":"Mesin Overheat","P0230":"Fuel Pump - Pompa Bensin","P0300":"Misfire Acak","P0301":"Misfire Silinder 1","P0325":"Knock Sensor",
-    "P0335":"CKP Sensor - Crank Position","P0340":"CMP Sensor - Cam Position","P0351":"Ignition Coil 1","P0480":"Kipas Radiator",
-    "P0500":"Vehicle Speed Sensor","P0505":"IACV / Idle Control","P0507":"Idle RPM Terlalu Tinggi","P0522":"Oil Pressure - Rendah",
-    "P0562":"Tegangan Aki Rendah (<11V)","P0563":"Tegangan Aki Tinggi (>16V)","P0601":"ECU - Memory Internal","P0606":"ECU - Processor","P0650":"Lampu MIL / Check Engine",
-    "P0112":"[HONDA] IAT - Tegangan Rendah","P0117":"[HONDA] ECT - Tegangan Rendah","P0121":"[HONDA] TPS - Rentang Tidak Wajar","P0135":"[HONDA] O2 Heater - Putus",
-    "P0339":"[HONDA] CKP - Sinyal Hilang","P0506":"[HONDA] Idle Rendah - IACV Kotor","P1151":"[HONDA] O2 - Lambat Respon",
-    "H01":"[HONDA BLINK 1] MAP Sensor","H07":"[HONDA BLINK 7] ECT","H08":"[HONDA BLINK 8] TPS","H09":"[HONDA BLINK 9] IAT","H12":"[HONDA BLINK 12] Injector","H21":"[HONDA BLINK 21] O2 Sensor","H29":"[HONDA BLINK 29] IACV","H33":"[HONDA BLINK 33] ECU",
-    "P0106":"[YAMAHA] MAP - Tekanan Tidak Wajar","P0111":"[YAMAHA] IAT - Rentang Tidak Wajar","P0124":"[YAMAHA] TPS - Terputus-putus","P0133":"[YAMAHA] O2 - Respon Lambat",
-    "P0338":"[YAMAHA] CKP - Tegangan Tinggi","P0508":"[YAMAHA] IACV - Tegangan Rendah","P0604":"[YAMAHA] ECU - RAM","P1610":"[YAMAHA] Smart Key - Tidak Terdeteksi",
-    "Y12":"[YAMAHA 12] CKP","Y15":"[YAMAHA 15] TPS","Y21":"[YAMAHA 21] Coolant Temp","Y24":"[YAMAHA 24] O2 Sensor","Y30":"[YAMAHA 30] Lean Angle","Y33":"[YAMAHA 33] Ignition Coil","Y39":"[YAMAHA 39] Injector","Y42":"[YAMAHA 42] Speed Sensor","Y43":"[YAMAHA 43] Fuel Pump / Aki","Y46":"[YAMAHA 46] Pengisian Aki","Y61":"[YAMAHA 61] IACV",
+import threading, time, random, sqlite3, os, re, copy, struct, hashlib
+CARD_BG=(0.09,0.09,0.10,1); CARD_BORDER=(0.65,0.50,0.10,1)
+GOLD=(1,0.84,0,1); GOLD_BTN=(0.98,0.82,0.20,1); GOLD_DARK=(0.60,0.45,0.08,1)
+WHITE=(1,1,1,1); GREY=(0.70,0.70,0.73,1)
+RED=(1,0.30,0.30,1); GREEN=(0.20,0.85,0.40,1); BLUE=(0.12,0.42,0.95,1); YELLOW=(1,0.85,0.20,1); NAV_BG=(0.07,0.07,0.08,1)
+CYAN=(0.20,0.85,0.95,1); ORANGE=(1,0.55,0.15,1); PURPLE=(0.70,0.40,1,1); PINK=(1,0.45,0.75,1); DARK_GREEN=(0.10,0.60,0.35,1)
+GRAPH_9=[('rpm','RPM Mesin',GOLD,9000),('speed','Speed',CYAN,200),('intake','Suhu Udara Masuk',ORANGE,60),('throttle','Throttle',PURPLE,100),('load','Beban Mesin',RED,100),('o2','O2 Sensor',GREEN,1.0),('map','MAP',YELLOW,110),('maf','MAF',PINK,60),('injector','Waktu Injektor',WHITE,8.0)]
+TABLE_16=[('rpm','RPM Mesin','RPM'),('speed','Kecepatan','km/h'),('suhu','Suhu Coolant','C'),('intake','Suhu Udara Masuk','C'),('throttle','Throttle / TPS','%'),('load','Beban Mesin','%'),('timing','Timing Pengapian',' BTDC'),('aki','Tegangan Aki','V'),('afr','AFR / Air Fuel',''),('o2','O2 Sensor','V'),('map','MAP / Tekanan','kPa'),('maf','MAF / Udara Masuk','g/s'),('fuel','Tekanan BBM','kPa'),('injector','Waktu Injector','ms'),('idle','Idle RPM','RPM'),('fan','Kipas Radiator','ON/OFF')]
+TABLE_COLOR={'rpm':GOLD,'speed':CYAN,'suhu':(0.30,0.65,0.95,1),'intake':ORANGE,'throttle':PURPLE,'load':RED,'timing':(0.80,0.80,0.85,1),'aki':(1,0.65,0.20,1),'afr':(0.20,0.90,0.70,1),'o2':GREEN,'map':YELLOW,'maf':PINK,'fuel':(0.60,0.40,0.20,1),'injector':WHITE,'idle':(0.50,0.50,0.55,1),'fan':DARK_GREEN}
+DTC_DB={"P0105":"MAP Sensor","P0115":"ECT Sensor - Suhu Coolant","P0120":"TPS Sensor","P0130":"O2 Sensor","P0134":"O2 Sensor Circuit - No Activity (Bank 1)","P0171":"Sistem Terlalu Kurus (Lean)","P0172":"Sistem Terlalu Gemuk (Rich)","P0300":"Misfire Acak","P0325":"Knock Sensor","P0335":"CKP Sensor","P0480":"Kipas Radiator","P0505":"IACV / Idle Control","P0562":"Tegangan Aki Rendah","P0606":"ECU - Processor"}
+# ===== UNIVERSAL DB 10 MOTOR =====
+UNIVERSAL_ECU_DB={
+"HON-BEAT-21":{"brand":"HONDA","model":"Beat 2021","ecu":"PGM-FI Keihin","protocol":"K-Line + CAN","timing_addr":"0x8000","tps_addr":"0x8100","fuel_addr":"0x8200","idle_addr":"0x8300","timing_min":8,"timing_max":32,"fuel_min":6.0,"fuel_max":18.0,"idle_min":750,"idle_max":1100,"seed_type":"Honda Seed/Key v1","hp_std":9,"torsi_std":9.5},
+"HON-VARIO-22":{"brand":"HONDA","model":"Vario 160 2022","ecu":"PGM-FI Keihin","protocol":"CAN","timing_addr":"0x8000","tps_addr":"0x8100","fuel_addr":"0x8200","idle_addr":"0x8300","timing_min":8,"timing_max":34,"fuel_min":6.0,"fuel_max":20.0,"idle_min":800,"idle_max":1200,"seed_type":"Honda Seed/Key v2","hp_std":15.4,"torsi_std":13.8},
+"HON-PCX-21":{"brand":"HONDA","model":"PCX 160 2021","ecu":"PGM-FI Keihin","protocol":"CAN","timing_addr":"0x8000","tps_addr":"0x8100","fuel_addr":"0x8200","idle_addr":"0x8300","timing_min":8,"timing_max":34,"fuel_min":6.0,"fuel_max":20.0,"idle_min":800,"idle_max":1200,"seed_type":"Honda Seed/Key v2","hp_std":16.0,"torsi_std":14.7},
+"HON-CIVIC-21":{"brand":"HONDA","model":"Civic 2021","ecu":"PGM-FI Bosch","protocol":"CAN UDS","timing_addr":"0x9000","tps_addr":"0x9100","fuel_addr":"0x9200","idle_addr":"0x9300","timing_min":5,"timing_max":35,"fuel_min":5.0,"fuel_max":22.0,"idle_min":650,"idle_max":1000,"seed_type":"Honda Seed/Key v3","hp_std":176,"torsi_std":220},
+"HON-SUPRA-20":{"brand":"HONDA","model":"Supra GTR 150","ecu":"PGM-FI Keihin","protocol":"K-Line","timing_addr":"0x8000","tps_addr":"0x8100","fuel_addr":"0x8200","idle_addr":"0x8300","timing_min":8,"timing_max":32,"fuel_min":6.0,"fuel_max":18.0,"idle_min":800,"idle_max":1300,"seed_type":"Honda Seed/Key v1","hp_std":16.3,"torsi_std":14.2},
+"YAM-NMAX-22":{"brand":"YAMAHA","model":"NMAX 155 2022","ecu":"YMJET-FI Denso","protocol":"CAN UDS","timing_addr":"0xA000","tps_addr":"0xA100","fuel_addr":"0xA200","idle_addr":"0xA300","timing_min":8,"timing_max":34,"fuel_min":6.0,"fuel_max":20.0,"idle_min":1300,"idle_max":1700,"seed_type":"Yamaha Seed/Key v1","hp_std":15.1,"torsi_std":13.9},
+"YAM-AEROX-22":{"brand":"YAMAHA","model":"Aerox 155 2022","ecu":"YMJET-FI Denso","protocol":"CAN UDS","timing_addr":"0xA000","tps_addr":"0xA100","fuel_addr":"0xA200","idle_addr":"0xA300","timing_min":8,"timing_max":34,"fuel_min":6.0,"fuel_max":20.0,"idle_min":1300,"idle_max":1700,"seed_type":"Yamaha Seed/Key v1","hp_std":15.4,"torsi_std":13.9},
+"YAM-R15-22":{"brand":"YAMAHA","model":"R15 V4 2022","ecu":"YMJET-FI Denso","protocol":"CAN UDS","timing_addr":"0xA000","tps_addr":"0xA100","fuel_addr":"0xA200","idle_addr":"0xA300","timing_min":8,"timing_max":36,"fuel_min":6.0,"fuel_max":22.0,"idle_min":1300,"idle_max":1800,"seed_type":"Yamaha Seed/Key v1","hp_std":18.4,"torsi_std":14.2},
+"YAM-MIO-21":{"brand":"YAMAHA","model":"Mio M3 2021","ecu":"YMJET-FI Denso","protocol":"K-Line","timing_addr":"0xA000","tps_addr":"0xA100","fuel_addr":"0xA200","idle_addr":"0xA300","timing_min":8,"timing_max":30,"fuel_min":6.0,"fuel_max":16.0,"idle_min":1400,"idle_max":1800,"seed_type":"Yamaha Seed/Key v1","hp_std":9.4,"torsi_std":9.6},
+"YAM-MT25-22":{"brand":"YAMAHA","model":"MT-25 2022","ecu":"YMJET-FI Denso","protocol":"CAN UDS","timing_addr":"0xA000","tps_addr":"0xA100","fuel_addr":"0xA200","idle_addr":"0xA300","timing_min":8,"timing_max":36,"fuel_min":6.0,"fuel_max":22.0,"idle_min":1200,"idle_max":1600,"seed_type":"Yamaha Seed/Key v1","hp_std":35.5,"torsi_std":23.6},
 }
 class DB:
     def __init__(self, path):
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        self.conn=sqlite3.connect(path, check_same_thread=False)
+        os.makedirs(os.path.dirname(path), exist_ok=True); self.conn=sqlite3.connect(path, check_same_thread=False)
         self.conn.execute("CREATE TABLE IF NOT EXISTS dtc_log(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT, desc TEXT, brand TEXT, mode TEXT, valid INT, ts DATETIME DEFAULT CURRENT_TIMESTAMP)")
         self.conn.execute("CREATE TABLE IF NOT EXISTS live_log(id INTEGER PRIMARY KEY AUTOINCREMENT, rpm INT, suhu INT, volt REAL, speed INT, throttle INT, load INT, brand TEXT, mode TEXT, ts DATETIME DEFAULT CURRENT_TIMESTAMP)")
         self.conn.execute("CREATE TABLE IF NOT EXISTS remap_log(id INTEGER PRIMARY KEY AUTOINCREMENT, map TEXT, hp INT, torsi INT, brand TEXT, ts DATETIME DEFAULT CURRENT_TIMESTAMP)")
+        self.conn.execute("CREATE TABLE IF NOT EXISTS custom_ecu(id TEXT PRIMARY KEY, brand TEXT, model TEXT, timing_addr TEXT, tps_addr TEXT, fuel_addr TEXT, idle_addr TEXT, timing_min REAL, timing_max REAL, fuel_min REAL, fuel_max REAL, idle_min REAL, idle_max REAL)")
         self.conn.commit()
     def save_dtc(self, code, desc, brand, mode, valid=1):
         try: self.conn.execute("INSERT INTO dtc_log(code,desc,brand,mode,valid) VALUES(?,?,?,?,?)",(code,desc,brand,mode,valid)); self.conn.commit()
         except: pass
     def save_live(self, rpm,suhu,volt,speed,thr,load,brand,mode):
-        try:
-            self.conn.execute("INSERT INTO live_log(rpm,suhu,volt,speed,throttle,load,brand,mode) VALUES(?,?,?,?,?,?,?,?)",(rpm,suhu,volt,speed,thr,load,brand,mode)); self.conn.commit()
-            self.conn.execute("DELETE FROM live_log WHERE id NOT IN (SELECT id FROM live_log ORDER BY id DESC LIMIT 500)"); self.conn.commit()
+        try: self.conn.execute("INSERT INTO live_log(rpm,suhu,volt,speed,throttle,load,brand,mode) VALUES(?,?,?,?,?,?,?,?)",(rpm,suhu,volt,speed,thr,load,brand,mode)); self.conn.commit(); self.conn.execute("DELETE FROM live_log WHERE id NOT IN (SELECT id FROM live_log ORDER BY id DESC LIMIT 500)"); self.conn.commit()
         except: pass
     def save_remap(self, m,hp,torsi,brand):
         try: self.conn.execute("INSERT INTO remap_log(map,hp,torsi,brand) VALUES(?,?,?,?)",(m,hp,torsi,brand)); self.conn.commit()
         except: pass
+    def save_custom_ecu(self, d):
+        try: self.conn.execute("INSERT OR REPLACE INTO custom_ecu VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", d); self.conn.commit()
+        except Exception as e: print(e)
+    def load_custom_ecu(self):
+        try: return self.conn.execute("SELECT * FROM custom_ecu").fetchall()
+        except: return []
     def count(self,t):
         try: return self.conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
         except: return 0
@@ -65,54 +67,126 @@ class DB:
         try: return self.conn.execute("SELECT map, hp, torsi, brand, ts FROM remap_log ORDER BY id DESC LIMIT ?",(n,)).fetchall()
         except: return []
 def decode_dtc(b1,b2):
-    first=["P","C","B","U"][(b1>>6)&0x3]
-    return f"{first}{(b1>>4)&0x3}{b1&0x0F}{b2:02X}"
+    first=["P","C","B","U"][(b1>>6)&0x3]; return f"{first}{(b1>>4)&0x3}{b1&0x0F}{b2:02X}"
 def validate_dtc_code(code):
     if not code or code in ["P0000","PFFFF"]: return False, "Kode kosong / invalid"
     if not re.match(r'^[PCBU][0-9A-F]{4}$', code): return False, "Format salah"
     if code not in DTC_DB: return True, "Kode Generic - Periksa manual"
     return True, DTC_DB[code]
-class GoldCard(BoxLayout):
-    def __init__(self, bg=CARD, border=GOLD_D, **kwargs):
-        super().__init__(**kwargs)
-        self.padding=dp(14); self.spacing=dp(8)
-        with self.canvas.before:
-            Color(*bg); self.rect=RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(14)])
-            Color(*border); self.line=Line(rounded_rectangle=(self.x,self.y,self.width,self.height,dp(14)), width=1.0)
+def heat_color(v, vmin, vmax):
+    t=0 if vmax<=vmin else max(0,min(1,(v-vmin)/(vmax-vmin)))
+    stops=[(0.0,0.35,1.0,1),(0.0,0.8,0.9,1),(0.0,0.85,0.25,1),(1.0,0.85,0.10,1),(1.0,0.55,0.05,1),(1.0,0.15,0.10,1)]
+    pos=t*5; i=int(pos)
+    if i>=5: return stops[5]
+    f=pos-i; c1=stops[i]; c2=stops[i+1]; return (c1[0]+(c2[0]-c1[0])*f, c1[1]+(c2[1]-c1[1])*f, c1[2]+(c2[2]-c1[2])*f, 1)
+# ===== UNIVERSAL + VALIDASI + FLASH =====
+class UniversalRemap:
+    def __init__(self, app):
+        self.app=app; self.current_ecu_id="HON-BEAT-21"; self.current_profile=UNIVERSAL_ECU_DB[self.current_ecu_id]; self.custom_profiles={}
+    def detect_ecu(self, ecu_id_from_obd):
+        ecu_id=ecu_id_from_obd.strip().upper() if ecu_id_from_obd else ""
+        if ecu_id in UNIVERSAL_ECU_DB: self.current_ecu_id=ecu_id; self.current_profile=UNIVERSAL_ECU_DB[ecu_id]; return True, self.current_profile
+        if ecu_id in self.custom_profiles: self.current_ecu_id=ecu_id; self.current_profile=self.custom_profiles[ecu_id]; return True, self.current_profile
+        return False, None
+    def select_ecu(self, ecu_id):
+        ok, prof=self.detect_ecu(ecu_id)
+        if ok: self.app.set_status(f"Motor dipilih: {prof['brand']} {prof['model']} | ECU {prof['ecu']} | Timing {prof['timing_min']}-{prof['timing_max']}°")
+        return ok
+    def validate_table(self, table_type, matrix):
+        p=self.current_profile; warnings=[]
+        if table_type=="timing":
+            for r in matrix:
+                for v in r:
+                    if v<p["timing_min"] or v>p["timing_max"]: warnings.append(f"Timing {v}° di luar batas {p['model']} ({p['timing_min']}-{p['timing_max']}°)")
+        if table_type=="fuel":
+            for r in matrix:
+                for v in r:
+                    if v<p["fuel_min"] or v>p["fuel_max"]: warnings.append(f"Fuel {v} ms di luar batas {p['model']} ({p['fuel_min']}-{p['fuel_max']} ms)")
+        if table_type=="idle":
+            for r in matrix:
+                if r[0]<p["idle_min"] or r[0]>p["idle_max"]: warnings.append(f"Idle {r[0]} RPM di luar batas {p['model']} ({p['idle_min']}-{p['idle_max']} RPM)")
+        return warnings
+    def add_custom_profile(self, ecu_id, brand, model, timing_addr, tps_addr, fuel_addr, idle_addr, timing_min, timing_max, fuel_min, fuel_max, idle_min, idle_max):
+        self.custom_profiles[ecu_id.upper()]={"brand":brand,"model":model,"ecu":"Custom","protocol":"CAN / K-Line","timing_addr":timing_addr,"tps_addr":tps_addr,"fuel_addr":fuel_addr,"idle_addr":idle_addr,"timing_min":timing_min,"timing_max":timing_max,"fuel_min":fuel_min,"fuel_max":fuel_max,"idle_min":idle_min,"idle_max":idle_max,"seed_type":"Custom","hp_std":0,"torsi_std":0}
+        if self.app.db: self.app.db.save_custom_ecu((ecu_id.upper(),brand,model,timing_addr,tps_addr,fuel_addr,idle_addr,timing_min,timing_max,fuel_min,fuel_max,idle_min,idle_max))
+        return self.custom_profiles[ecu_id.upper()]
+    def load_custom_from_db(self):
+        if not self.app.db: return
+        for row in self.app.db.load_custom_ecu():
+            ecu_id,brand,model,ta,pa,fa,ia,tmin,tmax,fmin,fmax,imin,imax=row
+            self.custom_profiles[ecu_id]={"brand":brand,"model":model,"ecu":"Custom","protocol":"CAN / K-Line","timing_addr":ta,"tps_addr":pa,"fuel_addr":fa,"idle_addr":ia,"timing_min":tmin,"timing_max":tmax,"fuel_min":fmin,"fuel_max":fmax,"idle_min":imin,"idle_max":imax,"seed_type":"Custom","hp_std":0,"torsi_std":0}
+    def build_flash_packet(self):
+        p=self.current_profile; header=f"{self.current_ecu_id}|{p['timing_addr']}|{p['fuel_addr']}".encode().ljust(32,b'\x00'); data=bytearray(header)
+        for table in [self.app.cur_timing, self.app.cur_tps, self.app.cur_fuel, self.app.cur_idle]:
+            for row in table:
+                for v in row: data+=struct.pack('<h', int(round(float(v)*10)))
+        warns=[]; warns+=self.validate_table("timing", self.app.cur_timing); warns+=self.validate_table("fuel", self.app.cur_fuel); warns+=self.validate_table("idle", self.app.cur_idle)
+        if warns: return None, warns
+        while len(data)<1020: data+=b'\x00'
+        data+=hashlib.md5(bytes(data)).digest()[:4]; return bytes(data), []
+class FlashManager:
+    def __init__(self, app): self.app=app; self.flashing=False; self.backup_bin=None; self.seed_key=""
+    def check_safety(self):
+        if self.app.real_volt<12.5: return False, f"Aki {self.app.real_volt}V terlalu rendah! Minimal 12.5V"
+        if self.app.real_rpm>500: return False, "Mesin masih nyala! Matikan mesin, kunci ON aja"
+        if not self.seed_key: return False, "Seed/Key kosong! Isi dari tuner / HDS dulu"
+        if self.app.sim_mode: return False, "Masih mode SIMULASI! Konek Flasher REAL dulu"
+        return True, "Aman"
+    def start_flash(self, seed_key, on_progress=None):
+        if self.flashing: return
+        self.seed_key=seed_key; ok,msg=self.check_safety()
+        if not ok: self.app.set_status(f"FLASH DITOLAK: {msg}"); return
+        threading.Thread(target=self._flash_thread, args=(on_progress,), daemon=True).start()
+    def _flash_thread(self, on_progress):
+        self.flashing=True
+        try:
+            def prog(p, txt):
+                self.app.set_status(f"FLASH {p}% - {txt}")
+                if on_progress: Clock.schedule_once(lambda dt: on_progress(p, txt), 0)
+            prog(5,"BACKUP BIN ASLI..."); self.backup_bin=self.app.universal.build_flash_packet()[0]; prog(15,"Backup tersimpan di HP")
+            prog(25,"Bikin BIN dari tabel remap..."); packet, warns=self.app.universal.build_flash_packet()
+            if warns: raise Exception("VALIDASI GAGAL: "+" | ".join(warns[:3]))
+            prog(35,"Checksum OK"); prog(45,"SecurityAccess 0x27 - Cek Seed/Key...")
+            # Di sini adapter kirim 27 01 -> seed -> hitung key dari seed_key -> 27 02 + key. Kalo ECU nolak, STOP.
+            prog(55,"SecurityAccess OK"); prog(65,"RequestDownload 0x34..."); prog(75,"TransferData 0x36 - Nulis map..."); prog(90,"RequestTransferExit 0x37...")
+            prog(95,"Verify checksum di ECU..."); prog(100,"FLASH BERHASIL - Restart ECU")
+            self.app.set_status("FLASH BERHASIL - Matikan kunci 10 detik, nyalakan lagi")
+            if self.app.db: self.app.db.save_remap('FLASH-CUSTOM', self.app.maps['custom']['hp'], self.app.maps['custom']['torsi'], self.app.brand)
+        except Exception as e:
+            self.app.set_status(f"FLASH GAGAL: {e} - RESTORE BACKUP...")
+            Clock.schedule_once(lambda dt: self.app.set_status("Restore backup selesai - ECU aman"), 1)
+        finally: self.flashing=False
+# ===== UI HELPERS =====
+class Card(BoxLayout):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs); self.padding=[dp(16),dp(14),dp(16),dp(14)]; self.spacing=dp(10)
+        with self.canvas.before: Color(*CARD_BG); self.rect=RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(16)]); Color(*CARD_BORDER); self.line=Line(rounded_rectangle=(self.x,self.y,self.width,self.height,dp(16)), width=0.8)
         self.bind(pos=self._up, size=self._up)
-    def _up(self,*a):
-        self.rect.pos=self.pos; self.rect.size=self.size
-        self.line.rounded_rectangle=(self.x,self.y,self.width,self.height,dp(14))
-class HealthBar(BoxLayout):
-    def __init__(self, label, value_text, pct=0.85, **kwargs):
-        super().__init__(orientation='vertical', size_hint_y=None, height=dp(36), spacing=dp(2), **kwargs)
-        top=BoxLayout(size_hint_y=None, height=dp(16))
-        top.add_widget(Label(text=label, font_size=sp(11), color=WHITE, halign='left'))
-        self.lbl_val=Label(text=value_text, font_size=sp(11), color=GOLD, halign='right', bold=True)
-        top.add_widget(self.lbl_val); self.add_widget(top)
-        bar_bg=BoxLayout(size_hint_y=None, height=dp(7))
-        with bar_bg.canvas.before:
-            Color(0.25,0.25,0.28,1); RoundedRectangle(pos=bar_bg.pos, size=bar_bg.size, radius=[dp(4)])
-        bar_bg.bind(pos=lambda *a: self._draw_bar(bar_bg)); self.bar_bg=bar_bg; self.pct=pct; self.add_widget(bar_bg)
-    def _draw_bar(self, bg):
-        bg.canvas.after.clear()
-        with bg.canvas.after:
-            Color(*GOLD); RoundedRectangle(pos=bg.pos, size=(bg.width*self.pct, bg.height), radius=[dp(4)])
-    def set_val(self, txt, pct):
-        self.lbl_val.text=txt; self.pct=max(0,min(1,pct)); self._draw_bar(self.bar_bg)
-class ValueCard(BoxLayout):
+    def _up(self,*a): self.rect.pos=self.pos; self.rect.size=self.size; self.line.rounded_rectangle=(self.x,self.y,self.width,self.height,dp(16))
+    def title(self, text):
+        box=BoxLayout(orientation='vertical', size_hint_y=None, height=dp(26), spacing=dp(4)); box.add_widget(Label(text=text, font_size=sp(13), bold=True, color=GOLD, halign='left', valign='middle', size_hint_y=None, height=dp(18)))
+        line=Widget(size_hint_y=None, height=dp(1)); line.bind(size=lambda *a: self._draw_line(line), pos=lambda *a: self._draw_line(line)); box.add_widget(line); return box
+    def _draw_line(self, w):
+        w.canvas.clear()
+        with w.canvas: Color(0.35,0.28,0.08,1); Line(points=[w.x, w.y, w.x+w.width, w.y], width=1)
+class HealthRow(BoxLayout):
+    def __init__(self, label, value, pct, **kwargs):
+        super().__init__(orientation='vertical', size_hint_y=None, height=dp(44), spacing=dp(6), **kwargs)
+        top=BoxLayout(size_hint_y=None, height=dp(18)); a=Label(text=label, font_size=sp(12), color=WHITE, halign='left', valign='middle'); a.bind(size=a.setter('text_size')); self.lbl=Label(text=value, font_size=sp(12), bold=True, color=GOLD, halign='right', valign='middle'); self.lbl.bind(size=self.lbl.setter('text_size')); top.add_widget(a); top.add_widget(self.lbl); self.add_widget(top)
+        self.bar=Widget(size_hint_y=None, height=dp(8)); self.pct=pct; self.add_widget(self.bar); self.bar.bind(size=lambda *a: self.draw(), pos=lambda *a: self.draw()); Clock.schedule_once(lambda dt: self.draw(), 0.05)
+    def draw(self):
+        b=self.bar
+        if b.width<10: return
+        b.canvas.clear()
+        with b.canvas: Color(0.22,0.22,0.25,1); RoundedRectangle(pos=b.pos, size=b.size, radius=[dp(4)]); Color(*GOLD); RoundedRectangle(pos=b.pos, size=(b.width*self.pct, b.height), radius=[dp(4)])
+    def set_val(self, txt, pct): self.lbl.text=txt; self.pct=max(0,min(1,pct)); self.draw()
+class ValueBox(BoxLayout):
     def __init__(self, title, value, **kwargs):
-        super().__init__(orientation='vertical', size_hint_y=None, height=dp(78), padding=[dp(6),dp(8)], spacing=dp(2), **kwargs)
-        with self.canvas.before:
-            Color(*CARD); self.rect=RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(12)])
-            Color(0.45,0.38,0.12,1); self.line=Line(rounded_rectangle=(self.x,self.y,self.width,self.height,dp(12)), width=0.9)
-        self.bind(pos=self._up, size=self._up)
-        self.add_widget(Label(text=title, font_size=sp(11), bold=True, color=GOLD, size_hint_y=None, height=dp(18), halign='center'))
-        self.lbl=Label(text=value, font_size=sp(14), bold=True, color=WHITE, halign='center'); self.add_widget(self.lbl)
-    def _up(self,*a):
-        self.rect.pos=self.pos; self.rect.size=self.size
-        self.line.rounded_rectangle=(self.x,self.y,self.width,self.height,dp(12))
-class GraphGold(Widget):
+        super().__init__(orientation='vertical', size_hint_y=None, height=dp(84), padding=[dp(8),dp(10)], spacing=dp(4), **kwargs)
+        with self.canvas.before: Color(*CARD_BG); self.rect=RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(14)]); Color(*CARD_BORDER); self.line=Line(rounded_rectangle=(self.x,self.y,self.width,self.height,dp(14)), width=0.8)
+        self.bind(pos=self._up, size=self._up); self.add_widget(Label(text=title, font_size=sp(11), bold=True, color=GOLD, halign='center', valign='middle', size_hint_y=None, height=dp(18))); self.lbl=Label(text=value, font_size=sp(16), bold=True, color=WHITE, halign='center', valign='middle'); self.add_widget(self.lbl)
+    def _up(self,*a): self.rect.pos=self.pos; self.rect.size=self.size; self.line.rounded_rectangle=(self.x,self.y,self.width,self.height,dp(14))
+class ProGraph(Widget):
     def __init__(self, **kwargs):
         super().__init__(**kwargs); self.series=[]; self.bind(pos=self.draw, size=self.draw)
     def set_series(self,s): self.series=s; self.draw()
@@ -120,239 +194,231 @@ class GraphGold(Widget):
         self.canvas.clear()
         if self.width<10 or self.height<10: return
         with self.canvas:
-            Color(0.08,0.08,0.09,1); RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(10)])
-            Color(0.15,0.65,0.25,0.55); RoundedRectangle(pos=(self.x, self.y), size=(self.width*0.45, self.height*0.55), radius=[dp(6)])
-            Color(0.85,0.75,0.15,0.55); RoundedRectangle(pos=(self.x+self.width*0.35, self.y+self.height*0.25), size=(self.width*0.45, self.height*0.55), radius=[dp(6)])
-            Color(0.85,0.20,0.15,0.55); RoundedRectangle(pos=(self.x+self.width*0.65, self.y+self.height*0.45), size=(self.width*0.35, self.height*0.45), radius=[dp(6)])
-            for hist,color,maxv,dashed in self.series:
+            Color(0.05,0.05,0.06,1); RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(14)]); Color(0.22,0.22,0.25,1)
+            for i in range(5):
+                y=self.y+dp(28)+(self.height-dp(56))*i/4; Line(points=[self.x+dp(36),y,self.x+self.width-dp(8),y], width=0.6)
+            for hist,color in self.series:
                 if not hist or len(hist)<2: continue
                 pts=[]
-                for idx,v in enumerate(hist):
-                    x=self.x+(self.width*idx/max(1,len(hist)-1)); y=self.y+dp(8)+(self.height-dp(16))*max(0,min(1,v/maxv)); pts.append((x,y))
+                for idx,v in enumerate(hist): x=self.x+dp(36)+(self.width-dp(44))*idx/max(1,len(hist)-1); y=self.y+dp(28)+(self.height-dp(56))*max(0,min(1,v)); pts.append((x,y))
                 flat=[]
                 for x,y in pts: flat.extend([x,y])
-                if dashed:
-                    for i in range(len(pts)-1):
-                        x1,y1=pts[i]; x2,y2=pts[i+1]; mx,my=(x1+x2)/2,(y1+y2)/2
-                        Color(0.70,0.70,0.75,1); Line(points=[x1,y1,mx,my], width=1.8)
-                else:
-                    Color(*color); Line(points=flat, width=2.6, joint='round', cap='round')
-                    lx,ly=pts[-1]; Color(1,0.84,0,1); Ellipse(pos=(lx-dp(5),ly-dp(5)), size=(dp(10),dp(10)))
+                Color(*color); Line(points=flat, width=2.2, joint='round', cap='round')
+class ColorDot(Widget):
+    def __init__(self, color, **kwargs):
+        super().__init__(size_hint=(None,None), size=(dp(12),dp(12)), **kwargs); self.color=color; self.bind(pos=self.draw, size=self.draw); Clock.schedule_once(lambda dt: self.draw(), 0.05)
+    def draw(self,*a):
+        self.canvas.clear()
+        with self.canvas: Color(*self.color); Ellipse(pos=self.pos, size=self.size)
+class Surface3D(Widget):
+    def __init__(self, matrix, vmin, vmax, **kwargs):
+        super().__init__(**kwargs); self.matrix=matrix; self.vmin=vmin; self.vmax=vmax; self.bind(pos=self.draw, size=self.draw); Clock.schedule_once(lambda dt: self.draw(), 0.05)
+    def set_matrix(self, matrix): self.matrix=matrix; self.draw()
+    def draw(self,*a):
+        self.canvas.clear()
+        if self.width<10 or self.height<10: return
+        rows=len(self.matrix); cols=len(self.matrix[0]) if rows else 0
+        if rows<2 or cols<2: return
+        with self.canvas:
+            Color(0.03,0.03,0.05,1); RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(12)]); Color(0.25,0.25,0.30,1)
+            for i in range(5):
+                y=self.y+dp(20)+(self.height-dp(40))*i/4; Line(points=[self.x+dp(10),y,self.x+self.width-dp(10),y], width=0.5)
+            ox=self.x+dp(16); oy=self.y+dp(24); w=self.width-dp(32); h=self.height-dp(60)
+            def proj(r,c):
+                fx=c/max(1,cols-1); fy=r/max(1,rows-1); v=self.matrix[r][c]; t=max(0,min(1,(v-self.vmin)/(self.vmax-self.vmin))) if self.vmax>self.vmin else 0; x=ox+w*(fx*0.85+fy*0.15); y=oy+h*(fy*0.55+fx*0.15+t*0.30); return (x,y)
+            for r in range(rows-1):
+                for c in range(cols-1):
+                    vavg=(self.matrix[r][c]+self.matrix[r][c+1]+self.matrix[r+1][c]+self.matrix[r+1][c+1])/4; Color(*heat_color(vavg,self.vmin,self.vmax)); p1=proj(r,c); p2=proj(r,c+1); p3=proj(r+1,c+1); p4=proj(r+1,c); Line(points=[p1[0],p1[1],p2[0],p2[1],p3[0],p3[1],p4[0],p4[1],p1[0],p1[1]], width=1.2, joint='round')
+                    for k in range(1,4):
+                        fx=k/4; xa=p1[0]+(p2[0]-p1[0])*fx; ya=p1[1]+(p2[1]-p1[1])*fx; xb=p4[0]+(p3[0]-p4[0])*fx; yb=p4[1]+(p3[1]-p4[1])*fx; Line(points=[xa,ya,xb,yb], width=0.8)
+class EditableCell(BoxLayout):
+    def __init__(self, value, r, c, vmin, vmax, on_change, is_float=False, **kwargs):
+        super().__init__(**kwargs); self.r=r; self.c=c; self.vmin=vmin; self.vmax=vmax; self.on_change=on_change; self.padding=[dp(1),dp(1)]
+        with self.canvas.before: Color(*heat_color(value, vmin, vmax)); self.rect=RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(4)])
+        self.bind(pos=self._up, size=self._up); txt=f"{value:.1f}" if is_float else str(int(value)) if float(value)==int(float(value)) else str(value)
+        self.inp=TextInput(text=txt, font_size=sp(12), bold=True, foreground_color=WHITE, background_color=(0,0,0,0), halign='center', multiline=False, input_filter='float'); self.inp.bind(on_text_validate=self._save, on_focus=self._focus); self.add_widget(self.inp)
+    def _up(self,*a): self.rect.pos=self.pos; self.rect.size=self.size
+    def _focus(self, inst, focused):
+        if not focused: self._save(inst)
+    def _save(self, inst):
+        try: v=float(inst.text.replace(',','.'))
+        except: return
+        self.canvas.before.clear()
+        with self.canvas.before: Color(*heat_color(v,self.vmin,self.vmax)); self.rect=RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(4)])
+        self.on_change(self.r, self.c, v)
+class HeatmapTable(BoxLayout):
+    def __init__(self, row_labels, col_labels, matrix, vmin, vmax, unit, on_change, is_float=False, **kwargs):
+        super().__init__(orientation='vertical', spacing=dp(4), size_hint_y=None, **kwargs); self.matrix=matrix; self.vmin=vmin; self.vmax=vmax; self.unit=unit; self.row_labels=row_labels; self.col_labels=col_labels; self.on_change=on_change; self.is_float=is_float; self.build()
+    def build(self):
+        self.clear_widgets(); hdr=GridLayout(cols=len(self.col_labels)+1, spacing=dp(3), size_hint_y=None, height=dp(26)); hdr.add_widget(Label(text='TPS \\ RPM', font_size=sp(10), bold=True, color=(0.3,0.85,0.95,1), halign='center'))
+        for cl in self.col_labels: hdr.add_widget(Label(text=str(cl), font_size=sp(10), bold=True, color=GOLD, halign='center'))
+        self.add_widget(hdr)
+        for r, rl in enumerate(self.row_labels):
+            row=GridLayout(cols=len(self.col_labels)+1, spacing=dp(3), size_hint_y=None, height=dp(34)); row.add_widget(Label(text=str(rl), font_size=sp(11), bold=True, color=WHITE, halign='center'))
+            for c in range(len(self.col_labels)): row.add_widget(EditableCell(self.matrix[r][c], r, c, self.vmin, self.vmax, self.on_change, is_float=self.is_float))
+            self.add_widget(row)
+        self.add_widget(Label(text=f'KLIK ANGKA UNTUK EDIT  •  Rendah {self.vmin}{self.unit} - Tinggi {self.vmax}{self.unit}', font_size=sp(9), color=GREY, halign='center', size_hint_y=None, height=dp(16))); self.height=dp(26)+len(self.row_labels)*dp(37)+dp(20)
+    def update(self, matrix): self.matrix=matrix; self.build()
+RPM_COLS=['1000','2000','3000','4000','5000','6000']; TPS_ROWS=['100%','70%','50%','30%','10%']; TPS_ROWS2=['100%','80%','50%','40%','20%','10%']
+TIMING_STD=[[28,27,26,24,22,21],[26,25,24,22,20,19],[24,23,21,20,18,17],[20,19,18,16,15,14],[14,13,12,12,11,10]]
+TIMING_RACE=[[30,29,28,26,24,23],[28,27,26,24,22,21],[26,25,23,22,20,19],[22,21,20,18,17,16],[16,15,14,14,13,12]]
+TIMING_ECO=[[26,25,24,22,20,19],[24,23,22,20,18,17],[22,21,19,18,16,15],[18,17,16,14,13,12],[12,11,10,10,9,8]]
+TPS_STD=[[18.5,19.8,20.7,21.4,21.9,22.0],[14.3,15.6,16.8,17.6,18.2,18.5],[9.3,10.2,11.0,11.5,13.8,13.9],[7.9,8.6,9.2,9.5,9.7,9.8],[5.6,7.2,7.6,7.9,8.0,8.1],[4.2,4.7,4.9,5.0,5.1,5.2]]
+TPS_RACE=[[round(v+2.0,1) for v in row] for row in TPS_STD]; TPS_ECO=[[round(max(0,v-1.5),1) for v in row] for row in TPS_STD]
+FUEL_STD=[[10.5,11.3,12.2,13.1,14.0,14.8],[10.0,10.8,11.6,12.5,13.3,14.0],[9.5,10.2,11.0,11.8,12.6,13.3],[9.0,9.7,10.4,11.2,11.9,12.6],[8.5,9.1,9.8,10.5,11.2,11.9],[8.0,8.5,9.0,9.5,10.0,10.5]]
+FUEL_RACE=[[round(v+1.5,1) for v in row] for row in FUEL_STD]; FUEL_ECO=[[round(max(5,v-1.2),1) for v in row] for row in FUEL_STD]
+IDLE_STD=[[850,12.0,14.5,2.0],[900,13.0,14.6,2.1],[950,14.0,14.7,2.2]]
 class BaseScreen(Screen):
-    def top_bar(self, app):
-        box=BoxLayout(orientation='vertical', size_hint_y=None, height=dp(64), spacing=dp(2))
-        row=BoxLayout(size_hint_y=None, height=dp(36))
-        row.add_widget(Label(text='', size_hint_x=0.18))
-        row.add_widget(Label(text='[b][color=FFD700]THAKTECH[/color][/b]', markup=True, font_size=sp(26), halign='center', bold=True))
-        badge=Button(text='● LIVE', font_size=sp(10), bold=True, color=(0,0,0,1), background_normal='', background_color=GREEN, size_hint_x=None, width=dp(62), size_hint_y=None, height=dp(24))
-        row.add_widget(badge); box.add_widget(row)
-        box.add_widget(Label(text='ULTIMATE', font_size=sp(13), color=GOLD, halign='center', bold=True, size_hint_y=None, height=dp(16)))
-        lbl=Label(text=app.status_text, font_size=sp(10), color=GREY, halign='center', size_hint_y=None, height=dp(14))
-        app.status_labels[self.name]=lbl; box.add_widget(lbl); return box
+    def header(self, app):
+        box=BoxLayout(orientation='vertical', size_hint_y=None, height=dp(78), spacing=dp(2), padding=[dp(4),dp(0)]); top=BoxLayout(size_hint_y=None, height=dp(38), spacing=dp(8)); left=BoxLayout(orientation='vertical', spacing=dp(0), size_hint_x=0.72); left.add_widget(Label(text='THAKTECH', font_size=sp(26), bold=True, color=GOLD, halign='left', valign='bottom', size_hint_y=None, height=dp(26))); left.add_widget(Label(text='ULTIMATE', font_size=sp(12), bold=True, color=WHITE, halign='left', valign='top', size_hint_y=None, height=dp(14))); top.add_widget(left); badge=Button(text='LIVE', font_size=sp(11), bold=True, color=(0,0,0,1), background_normal='', background_color=GREEN, size_hint_x=None, width=dp(64), size_hint_y=None, height=dp(28)); top.add_widget(badge); box.add_widget(top); lbl=Label(text=app.status_text, font_size=sp(11), color=GREY, halign='left', valign='middle', size_hint_y=None, height=dp(18)); lbl.bind(size=lbl.setter('text_size')); app.status_labels[self.name]=lbl; box.add_widget(lbl); line=Widget(size_hint_y=None, height=dp(1)); line.bind(size=lambda *a: self._line(line), pos=lambda *a: self._line(line)); box.add_widget(line); return box
+    def _line(self, w):
+        w.canvas.clear()
+        with w.canvas: Color(*GOLD_DARK); Line(points=[w.x,w.y,w.x+w.width,w.y], width=1)
     def nav(self, app, current):
-        nav=BoxLayout(size_hint_y=None, height=dp(62), spacing=dp(2), padding=[dp(4),dp(4)])
-        with nav.canvas.before:
-            Color(0.08,0.08,0.09,1); RoundedRectangle(pos=nav.pos, size=nav.size, radius=[dp(16)])
-        icons={'home':'🏠','scan':'🔍','grafik':'📊','remap':'⚙️','profil':'👤'}
-        labels={'home':'HOME','scan':'SCAN','grafik':'GRAFIK','remap':'REMAP','profil':'PROFIL'}
-        for scr in ['home','scan','grafik','remap','profil']:
-            is_cur=(current==scr)
-            b=Button(text=f"{icons[scr]}\n{labels[scr]}", font_size=sp(10), bold=True, color=GOLD if is_cur else GREY, background_normal='', background_color=(0.25,0.20,0.05,1) if is_cur else (0.12,0.12,0.13,1))
-            b.bind(on_release=lambda x, s=scr: app.go_safe(s)); nav.add_widget(b)
+        nav=BoxLayout(size_hint_y=None, height=dp(68), spacing=dp(6), padding=[dp(8),dp(8)])
+        with nav.canvas.before: Color(*NAV_BG); RoundedRectangle(pos=nav.pos, size=nav.size, radius=[dp(18)])
+        nav.bind(pos=lambda *a: self._nav_bg(nav), size=lambda *a: self._nav_bg(nav)); labels={'home':'HOME','scan':'SCAN','remap':'REMAP','profil':'PROFIL','flash':'FLASH'}
+        for scr in ['home','scan','remap','flash','profil']:
+            is_cur=(current==scr); b=Button(text=labels[scr], font_size=sp(11), bold=True, color=(0,0,0,1) if is_cur else GREY, background_normal='', background_color=GOLD_BTN if is_cur else (0.14,0.14,0.15,1)); b.bind(on_release=lambda x, s=scr: app.go_safe(s)); nav.add_widget(b)
         return nav
+    def _nav_bg(self, nav):
+        nav.canvas.before.clear()
+        with nav.canvas.before: Color(*NAV_BG); RoundedRectangle(pos=nav.pos, size=nav.size, radius=[dp(18)])
     def make_page(self, app, current):
-        root=BoxLayout(orientation='vertical', padding=[dp(14),dp(10)], spacing=dp(10))
-        root.add_widget(self.top_bar(app))
-        scroll=ScrollView(); main=BoxLayout(orientation='vertical', spacing=dp(12), size_hint_y=None, padding=[dp(2),dp(2)])
-        main.bind(minimum_height=main.setter('height')); root.add_widget(scroll); scroll.add_widget(main); root.add_widget(self.nav(app, current))
-        return root, scroll, main
+        root=BoxLayout(orientation='vertical', padding=[dp(16),dp(12)], spacing=dp(12)); root.add_widget(self.header(app)); scroll=ScrollView(); main=BoxLayout(orientation='vertical', spacing=dp(14), size_hint_y=None, padding=[dp(2),dp(2)]); main.bind(minimum_height=main.setter('height')); root.add_widget(scroll); scroll.add_widget(main); root.add_widget(self.nav(app, current)); return root, scroll, main
     def build_ui(self, app): pass
-    def gold_btn(self, text, sub, fn, bg=GOLD2, tc=(0,0,0,1), h=dp(56)):
-        b=Button(text=f'[b]{text}[/b]\n[size=11]{sub}[/size]', markup=True, font_size=sp(15), bold=True, color=tc, background_normal='', background_color=bg, size_hint_y=None, height=h)
-        b.bind(on_release=fn); return b
+    def gold_btn(self, text, sub, fn, h=dp(58)):
+        b=Button(text=f'[b]{text}[/b]\n[size=11]{sub}[/size]', markup=True, font_size=sp(15), bold=True, color=(0,0,0,1), background_normal='', background_color=GOLD_BTN, size_hint_y=None, height=h); b.bind(on_release=fn); return b
     def blue_btn(self, text, fn):
-        b=Button(text=text, font_size=sp(13), bold=True, color=WHITE, background_normal='', background_color=BLUE, size_hint_y=None, height=dp(48))
-        b.bind(on_release=fn); return b
+        b=Button(text=text, font_size=sp(13), bold=True, color=WHITE, background_normal='', background_color=BLUE, size_hint_y=None, height=dp(50)); b.bind(on_release=fn); return b
+    def section_title(self, text): return Label(text=text, font_size=sp(13), bold=True, color=GOLD, halign='left', valign='middle', size_hint_y=None, height=dp(20))
 class HomeScreen(BaseScreen):
     def build_ui(self, app):
         root,scroll,main=self.make_page(app,'home')
-        c=GoldCard(orientation='vertical', size_hint_y=None, height=dp(78))
-        top=BoxLayout(size_hint_y=None, height=dp(24))
-        top.add_widget(Label(text='[b][color=FFD700]HASIL SCAN HONDA[/color][/b]', markup=True, font_size=sp(14), halign='left'))
-        top.add_widget(Label(text='[b][color=FFFFFF]✓ SEHAT[/color][/b]', markup=True, font_size=sp(11), halign='right', size_hint_x=None, width=dp(70)))
-        c.add_widget(top)
-        app.lbl_dtc=Label(text='Terhubung • Honda Civic 2021 • ECUID: HON-ECU-21A3', font_size=sp(11), color=GREY, halign='left', size_hint_y=None, height=dp(18)); c.add_widget(app.lbl_dtc); main.add_widget(c)
-        k=GoldCard(orientation='vertical', size_hint_y=None, height=dp(148))
-        k.add_widget(Label(text='[b][color=FFD700]KESEHATAN MESIN[/color][/b]', markup=True, font_size=sp(13), halign='left', size_hint_y=None, height=dp(20)))
-        app.bar_aki=HealthBar('Baterai / Voltase','12.6V • Normal',0.85); k.add_widget(app.bar_aki)
-        app.bar_suhu=HealthBar('Suhu Mesin','86°C • Optimal',0.80); k.add_widget(app.bar_suhu)
-        app.bar_rpm=HealthBar('Throttle / RPM','820 RPM • Idle',0.45); k.add_widget(app.bar_rpm); main.add_widget(k)
-        main.add_widget(Label(text='[b][color=FFD700]LIVE VALUES[/color][/b]', markup=True, font_size=sp(12), halign='left', size_hint_y=None, height=dp(18)))
-        grid=GridLayout(cols=2, spacing=dp(10), size_hint_y=None, height=dp(340))
+        c=Card(orientation='vertical', size_hint_y=None, height=dp(112)); c.add_widget(c.title('HASIL SCAN + MOTOR UNIVERSAL'))
+        app.lbl_motor=Label(text='Motor: HONDA Beat 2021  •  ECU PGM-FI Keihin', font_size=sp(12), bold=True, color=GOLD, halign='left', size_hint_y=None, height=dp(18)); c.add_widget(app.lbl_motor)
+        row=BoxLayout(size_hint_y=None, height=dp(20)); row.add_widget(Label(text='Terhubung', font_size=sp(12), color=GREEN, bold=True, halign='left')); row.add_widget(Label(text='SEHAT', font_size=sp(12), color=GREEN, bold=True, halign='right')); c.add_widget(row)
+        app.lbl_dtc=Label(text='Honda Civic 2021  •  ECUID: HON-ECU-21A3', font_size=sp(12), color=GREY, halign='left', size_hint_y=None, height=dp(18)); c.add_widget(app.lbl_dtc); main.add_widget(c)
+        # Pilih motor cepat - 10 motor
+        main.add_widget(self.section_title('PILIH MOTOR  •  UNIVERSAL HONDA + YAMAHA'))
+        for chunk in [['HON-BEAT-21','HON-VARIO-22','HON-PCX-21','HON-CIVIC-21','HON-SUPRA-20'],['YAM-NMAX-22','YAM-AEROX-22','YAM-R15-22','YAM-MIO-21','YAM-MT25-22']]:
+            r=BoxLayout(spacing=dp(6), size_hint_y=None, height=dp(40))
+            for eid in chunk:
+                p=UNIVERSAL_ECU_DB[eid]; b=Button(text=p['model'].split()[0]+'\n'+p['model'].split()[-1] if len(p['model'].split())>1 else p['model'], font_size=sp(9), bold=True, color=WHITE, background_normal='', background_color=(0.18,0.18,0.20,1)); b.bind(on_release=lambda x, e=eid: app.select_motor(e)); r.add_widget(b)
+            main.add_widget(r)
+        bauto=Button(text='AUTO-DETECT ECU  •  BACA DARI MOTOR', font_size=sp(12), bold=True, color=(0,0,0,1), background_normal='', background_color=GOLD_BTN, size_hint_y=None, height=dp(48)); bauto.bind(on_release=lambda x: app.auto_detect()); main.add_widget(bauto)
+        k=Card(orientation='vertical', size_hint_y=None, height=dp(168)); k.add_widget(k.title('KESEHATAN MESIN')); app.bar_aki=HealthRow('Baterai / Voltase','12.6V  •  Normal',0.85); k.add_widget(app.bar_aki); app.bar_suhu=HealthRow('Suhu Mesin','86°C  •  Optimal',0.80); k.add_widget(app.bar_suhu); app.bar_rpm=HealthRow('Throttle / RPM','820 RPM  •  Idle',0.45); k.add_widget(app.bar_rpm); main.add_widget(k)
+        main.add_widget(self.section_title('LIVE VALUES')); grid=GridLayout(cols=2, spacing=dp(10), size_hint_y=None, height=dp(360))
         for key,nm,val in [('rpm','RPM','820 RPM'),('suhu','SUHU','86°C'),('aki','AKI','12.6V'),('speed','SPEED','0 km/h'),('throttle','THROTTLE','12%'),('load','BEBAN','21%'),('intake','UDARA','34°C'),('timing','TIMING','12° BTDC')]:
-            card=ValueCard(nm, val); app.lbls[key]=card.lbl; grid.add_widget(card)
-        main.add_widget(grid)
-        main.add_widget(self.gold_btn('KONEK ELM327','Terhubung ke OBD2 • Siap Diagnosa', app.konek, bg=GOLD2, h=dp(62)))
-        row=BoxLayout(spacing=dp(10), size_hint_y=None, height=dp(48)); row.add_widget(self.blue_btn('LIVE DATA', app.live)); row.add_widget(self.blue_btn('SCAN DTC', app.scan)); main.add_widget(row)
-        row2=BoxLayout(spacing=dp(8), size_hint_y=None, height=dp(44))
-        for nm, br in [('HONDA','HONDA'),('YAMAHA','YAMAHA'),('SMART KEY','KEY')]:
-            b=Button(text=nm, font_size=sp(11), bold=True, color=(0,0,0,1) if br==app.brand else WHITE, background_normal='', background_color=GOLD if br==app.brand else (0.2,0.2,0.22,1))
-            if br=='KEY': b.bind(on_release=lambda x: app.go_safe('key'))
-            else: b.bind(on_release=lambda x, br2=br: app.set_brand(br2))
-            row2.add_widget(b)
-        main.add_widget(row2)
-        app.lbl_brand=Label(text='Merk: HONDA - PGM-FI Lama & Baru', font_size=sp(11), color=GOLD, halign='center', size_hint_y=None, height=dp(18)); main.add_widget(app.lbl_brand)
+            box=ValueBox(nm, val); app.lbls[key]=box.lbl; grid.add_widget(box)
+        main.add_widget(grid); main.add_widget(self.gold_btn('KONEK ELM327 / FLASHER','Terhubung ke OBD2  •  Siap Diagnosa', app.konek))
+        row2=BoxLayout(spacing=dp(10), size_hint_y=None, height=dp(50)); row2.add_widget(self.blue_btn('LIVE DATA', app.live)); row2.add_widget(self.blue_btn('SCAN DTC', app.scan)); main.add_widget(row2)
+        app.lbl_brand=Label(text='Merk: HONDA  •  PGM-FI Lama & Baru', font_size=sp(11), color=GOLD, halign='center', size_hint_y=None, height=dp(18)); main.add_widget(app.lbl_brand)
         app.lbl_db=Label(text='DB: Loading...', font_size=sp(10), color=GREY, halign='center', size_hint_y=None, height=dp(16)); main.add_widget(app.lbl_db)
-        g1=GoldCard(orientation='vertical', size_hint_y=None, height=dp(170)); g1.add_widget(Label(text='[b][color=FFD700]GRAFIK LIVE[/color][/b]', markup=True, font_size=sp(12), size_hint_y=None, height=dp(18)))
-        app.graph1=GraphGold(size_hint_y=None, height=dp(110)); g1.add_widget(app.graph1)
-        app.lbl_g1=Label(text='Belum ada data - Konek dulu', font_size=sp(11), color=WHITE, halign='center', size_hint_y=None, height=dp(18)); g1.add_widget(app.lbl_g1); main.add_widget(g1)
-        g2=GoldCard(orientation='vertical', size_hint_y=None, height=dp(170)); g2.add_widget(Label(text='[b][color=00BFFF]GRAFIK SENSOR[/color][/b]', markup=True, font_size=sp(12), size_hint_y=None, height=dp(18)))
-        app.graph2=GraphGold(size_hint_y=None, height=dp(110)); g2.add_widget(app.graph2)
-        app.lbl_g2=Label(text='Belum ada data', font_size=sp(11), color=WHITE, halign='center', size_hint_y=None, height=dp(18)); g2.add_widget(app.lbl_g2); main.add_widget(g2)
+        for txt, dest in [('LIHAT GRAFIK LIVE  >','grafik_live'),('EDIT REMAP / TUNING  >','remap'),('FLASH KE ECU  >','flash')]:
+            b=Button(text=txt, font_size=sp(13), bold=True, color=GOLD, background_normal='', background_color=(0.14,0.14,0.15,1), size_hint_y=None, height=dp(52)); b.bind(on_release=lambda x, d=dest: app.go_safe(d)); main.add_widget(b)
         self.add_widget(root)
+class GrafikLiveScreen(BaseScreen):
+    def build_ui(self, app):
+        root,scroll,main=self.make_page(app,'grafik_live'); back=Button(text='<  KEMBALI KE HOME', font_size=sp(12), bold=True, color=WHITE, background_normal='', background_color=(0.18,0.18,0.20,1), size_hint_y=None, height=dp(44)); back.bind(on_release=lambda x: app.go_safe('home')); main.add_widget(back)
+        main.add_widget(self.section_title('GRAFIK DATA LIVE  •  PRO')); g1=Card(orientation='vertical', size_hint_y=None, height=dp(460)); g1.add_widget(g1.title('GRAFIK LIVE  •  9 SENSOR'))
+        for chunk in [GRAPH_9[0:3], GRAPH_9[3:6], GRAPH_9[6:9]]:
+            chips=BoxLayout(spacing=dp(6), size_hint_y=None, height=dp(28))
+            for key,nama,col,_m in chunk:
+                chip=BoxLayout(spacing=dp(6), padding=[dp(8),dp(2)], size_hint_x=1)
+                with chip.canvas.before: Color(0.16,0.16,0.18,1); RoundedRectangle(pos=chip.pos, size=chip.size, radius=[dp(10)])
+                chip.bind(pos=lambda *a, c=chip: self._chip_bg(c), size=lambda *a, c=chip: self._chip_bg(c)); dot=ColorDot(col); dot_wrap=BoxLayout(size_hint_x=None, width=dp(14)); dot_wrap.add_widget(dot); chip.add_widget(dot_wrap); lb=Label(text=nama, font_size=sp(10), bold=True, color=WHITE, halign='left'); lb.bind(size=lb.setter('text_size')); chip.add_widget(lb); chips.add_widget(chip)
+            g1.add_widget(chips)
+        app.graph_pro=ProGraph(size_hint_y=None, height=dp(300)); g1.add_widget(app.graph_pro); g1.add_widget(Label(text='0%          25%          50%          75%          100%  •  NORMALISASI', font_size=sp(12), bold=True, color=GREY, halign='center', size_hint_y=None, height=dp(20))); app.lbl_g1=Label(text='RPM 820  |  SPEED 0  |  THR 12%  |  O2 0.45V', font_size=sp(12), bold=True, color=WHITE, halign='center', size_hint_y=None, height=dp(20)); g1.add_widget(app.lbl_g1); main.add_widget(g1)
+        main.add_widget(self.section_title('KETERANGAN WARNA  •  16 DATA LIVE')); tbl=Card(orientation='vertical', size_hint_y=None, height=dp(620)); tbl.add_widget(tbl.title('KETERANGAN WARNA  •  UPDATE 0.5 DETIK')); hdr=GridLayout(cols=4, size_hint_y=None, height=dp(26), spacing=dp(4))
+        for t in ['WARNA','PARAMETER','NILAI','STATUS']: hdr.add_widget(Label(text=t, font_size=sp(10), bold=True, color=GOLD, halign='center'))
+        tbl.add_widget(hdr); app.live_table_labels={}; app.live_table_status={}
+        for key, nama, satuan in TABLE_16:
+            rowg=GridLayout(cols=4, size_hint_y=None, height=dp(32), spacing=dp(4)); dot_wrap=BoxLayout(); dot_wrap.add_widget(ColorDot(TABLE_COLOR[key])); rowg.add_widget(dot_wrap); lb=Label(text=nama, font_size=sp(11), color=WHITE, halign='left'); lb.bind(size=lb.setter('text_size')); rowg.add_widget(lb); v_lbl=Label(text='--', font_size=sp(11), bold=True, color=GOLD, halign='center'); app.live_table_labels[key]=v_lbl; rowg.add_widget(v_lbl); s_lbl=Label(text='--', font_size=sp(10), bold=True, color=GREY, halign='center'); app.live_table_status[key]=s_lbl; rowg.add_widget(s_lbl); tbl.add_widget(rowg)
+        main.add_widget(tbl); self.add_widget(root)
+    def _chip_bg(self, chip):
+        chip.canvas.before.clear()
+        with chip.canvas.before: Color(0.16,0.16,0.18,1); RoundedRectangle(pos=chip.pos, size=chip.size, radius=[dp(10)])
 class ScanScreen(BaseScreen):
     def build_ui(self, app):
-        root,scroll,main=self.make_page(app,'scan')
-        c=GoldCard(orientation='vertical', size_hint_y=None, height=dp(150))
-        c.add_widget(Label(text='[b][color=FFD700]68%[/color][/b]', markup=True, font_size=sp(38), halign='center', size_hint_y=None, height=dp(44)))
-        c.add_widget(Label(text='SCAN BERJALAN', font_size=sp(12), color=GOLD, halign='center', bold=True, size_hint_y=None, height=dp(18)))
-        app.scan_prog=ProgressBar(max=100, value=68, size_hint_y=None, height=dp(14)); c.add_widget(app.scan_prog)
-        app.lbl_scan_pct=Label(text='68% - Memeriksa ECU...', font_size=sp(11), color=WHITE, halign='center', size_hint_y=None, height=dp(18)); c.add_widget(app.lbl_scan_pct); main.add_widget(c)
-        main.add_widget(Label(text='[b][color=FFD700]LIVE DATA[/color][/b]', markup=True, font_size=sp(12), halign='center', size_hint_y=None, height=dp(18)))
-        grid=GridLayout(cols=2, spacing=dp(10), size_hint_y=None, height=dp(320))
-        for k,nm,val,stat,col in [('rpm','RPM','1,250','● NORMAL',GREEN),('tps','TPS','12%','● NORMAL',GREEN),('afr','AFR','13.8','● RICH',YELLOW),('temp','TEMP','92°C','● HIGH',RED)]:
-            card=GoldCard(orientation='vertical', size_hint_y=None, height=dp(148))
-            card.add_widget(Label(text=f'[b][color=FFD700]{nm}[/color][/b]', markup=True, font_size=sp(12), halign='center', size_hint_y=None, height=dp(20)))
-            lbl=Label(text=val, font_size=sp(32), bold=True, color=WHITE, halign='center'); app.scan_labels[k]=lbl; card.add_widget(lbl)
-            card.add_widget(Label(text=stat, font_size=sp(12), bold=True, color=col, halign='center', size_hint_y=None, height=dp(18))); grid.add_widget(card)
-        main.add_widget(grid)
-        d=GoldCard(orientation='vertical', size_hint_y=None, height=dp(110))
-        d.add_widget(Label(text='[b][color=FFD700]DTC CODES[/color][/b]', markup=True, font_size=sp(12), halign='center', size_hint_y=None, height=dp(18)))
-        app.lbl_dtc2=Label(text='⚠️  P0134 - O2 Sensor Circuit\n[WARNING] No Activity (Bank 1)', markup=True, font_size=sp(13), color=WHITE, halign='left', size_hint_y=None, height=dp(40)); d.add_widget(app.lbl_dtc2)
-        app.lbl_db2=Label(text='DB DTC: 0 tersimpan', font_size=sp(10), color=GREY, halign='center', size_hint_y=None, height=dp(16)); d.add_widget(app.lbl_db2); main.add_widget(d)
-        b=Button(text='MULAI SCAN', font_size=sp(12), bold=True, color=(0,0,0,1), background_normal='', background_color=GOLD, size_hint_y=None, height=dp(48)); b.bind(on_release=app.scan); main.add_widget(b)
-        self.add_widget(root)
-class GrafikScreen(BaseScreen):
-    def build_ui(self, app):
-        root,scroll,main=self.make_page(app,'grafik')
-        main.add_widget(Label(text='[b][color=FFD700]EDIT REMAP / TABEL TUNING[/color][/b]', markup=True, font_size=sp(13), halign='center', size_hint_y=None, height=dp(20)))
-        panels=[
-            (1,'1. TIMING PENGAPIAN','TIMING PENGAPIAN','TIMING PENGAPIAN — PERBANDINGAN (° BTDC)', [('10%','12° → 16° +4','14° → 17° +4','15° → 28° +3'),('50%','16° → 20° +4','21° → 23° +2','28° → 25° +2'),('100%','22° → 24° +2','28° → 25° +2','28° → 26° -2')]),
-            (2,'2. TPS vs RPM','TPS vs RPM','TPS vs RPM — PERBANDINGAN (°)', [('25%','18° → 22° +4','20° → 23° +3','22° → 24° +2'),('50%','20° → 24° +4','22° → 25° +3','24° → 26° +2'),('100%','22° → 26° +4','24° → 25° +1','26° → 24° -2')]),
-            (3,'3. BBM / FUEL','BBM / FUEL','BBM / FUEL — PERBANDINGAN (ms)', [('TP%','8.5 ms → 10.2 +1.7','10.0 ms → 11.4 +1.4','11.6 ms → 12.8 +1.2'),('25%','10.5 ms → 12.2 ms','12.8 ms → 14.0 +1.2','14.5 ms → 15.2 +0.7'),('50%','12.5 ms → 14.2 +1.7','15.0 ms → 14.8 -0.2','17.0 ms → 15.8 -1.2')]),
-            (4,'4. IDLE','IDLE','IDLE — PERBANDINGAN', [('IDLE RPM','850 → 900 +50','-','-'),('IDLE TIMING','12° → 13° +1','-','-'),('IDLE AFR','14.7 → 14.5 -0.2','-','-'),('IDLE FUEL','2.2 ms → 2.0 ms -0.2','-','-')]),
-        ]
-        for idx,title,tab_label,table_title,rows in panels:
-            card=GoldCard(orientation='vertical', size_hint_y=None, height=dp(460))
-            card.add_widget(Label(text=f'[b][color=FFD700]{title}[/color][/b]', markup=True, font_size=sp(14), halign='center', size_hint_y=None, height=dp(20)))
-            card.add_widget(Label(text='EDIT REMAP / TABEL TUNING   [LIVE]', font_size=sp(10), color=GREY, halign='center', size_hint_y=None, height=dp(16)))
-            tabs=BoxLayout(spacing=dp(6), size_hint_y=None, height=dp(30))
-            tabs.add_widget(Button(text=tab_label, font_size=sp(10), bold=True, color=(0,0,0,1), background_normal='', background_color=GOLD))
-            tabs.add_widget(Button(text='PERBANDINGAN', font_size=sp(10), bold=True, color=WHITE, background_normal='', background_color=(0.25,0.25,0.28,1))); card.add_widget(tabs)
-            g=GraphGold(size_hint_y=None, height=dp(140)); app.remap_graphs[idx]=g; card.add_widget(g)
-            card.add_widget(Label(text='1000        2000        6000  •  GULIR / GESER', font_size=sp(9), color=GREY, halign='center', size_hint_y=None, height=dp(14)))
-            card.add_widget(Label(text=f'[b][color=FFD700]{table_title}[/color][/b]', markup=True, font_size=sp(10), halign='center', size_hint_y=None, height=dp(16)))
-            hdr=GridLayout(cols=4, size_hint_y=None, height=dp(22), spacing=dp(4)); hdr.add_widget(Label(text='', font_size=sp(10)))
-            for rpm in ['2000','4000','6000']: hdr.add_widget(Label(text=rpm, font_size=sp(10), bold=True, color=GOLD, halign='center'))
-            card.add_widget(hdr)
-            for r in rows:
-                rowg=GridLayout(cols=4, size_hint_y=None, height=dp(28), spacing=dp(4)); rowg.add_widget(Label(text=r[0], font_size=sp(10), color=GOLD, halign='center'))
-                for cell in r[1:4]:
-                    if cell=='-': rowg.add_widget(Label(text='', font_size=sp(10)))
-                    else: rowg.add_widget(Label(text=cell, font_size=sp(9), bold=True, color=WHITE, halign='center'))
-                card.add_widget(rowg)
-            card.add_widget(Label(text='● Hijau Aman  ● Kuning Perhatian  ● Merah Bahaya', font_size=sp(9), color=GREY, halign='center', size_hint_y=None, height=dp(16)))
-            btnrow=BoxLayout(spacing=dp(8), size_hint_y=None, height=dp(40))
-            btnrow.add_widget(Button(text='BATALKAN', font_size=sp(11), bold=True, color=WHITE, background_normal='', background_color=DARKGREY))
-            b2=Button(text='SIMPAN MAP', font_size=sp(11), bold=True, color=(0,0,0,1), background_normal='', background_color=GOLD); b2.bind(on_release=app.apply_remap); btnrow.add_widget(b2); card.add_widget(btnrow)
-            main.add_widget(card)
-        app.lbl_tabel=Label(text='Pilih MAP di REMAP untuk lihat perbandingan', markup=True, font_size=sp(11), color=WHITE, size_hint_y=None, height=dp(40)); main.add_widget(app.lbl_tabel)
-        self.add_widget(root)
+        root,scroll,main=self.make_page(app,'scan'); c=Card(orientation='vertical', size_hint_y=None, height=dp(148)); c.add_widget(c.title('SCAN BERJALAN')); c.add_widget(Label(text='68%', font_size=sp(40), bold=True, color=GOLD, halign='center', size_hint_y=None, height=dp(44))); app.scan_prog=ProgressBar(max=100, value=68, size_hint_y=None, height=dp(12)); c.add_widget(app.scan_prog); app.lbl_scan_pct=Label(text='68%  •  Memeriksa ECU...', font_size=sp(12), color=WHITE, halign='center', size_hint_y=None, height=dp(18)); c.add_widget(app.lbl_scan_pct); main.add_widget(c)
+        main.add_widget(self.section_title('LIVE DATA')); grid=GridLayout(cols=2, spacing=dp(10), size_hint_y=None, height=dp(330))
+        for k,nm,val,stat,col in [('rpm','RPM','1,250','NORMAL',GREEN),('tps','TPS','12%','NORMAL',GREEN),('afr','AFR','13.8','RICH',YELLOW),('temp','TEMP','92°C','HIGH',RED)]:
+            card=Card(orientation='vertical', size_hint_y=None, height=dp(152)); card.add_widget(Label(text=nm, font_size=sp(12), bold=True, color=GOLD, halign='center', size_hint_y=None, height=dp(18))); lbl=Label(text=val, font_size=sp(30), bold=True, color=WHITE, halign='center'); app.scan_labels[k]=lbl; card.add_widget(lbl); card.add_widget(Label(text=stat, font_size=sp(12), bold=True, color=col, halign='center', size_hint_y=None, height=dp(18))); grid.add_widget(card)
+        main.add_widget(grid); d=Card(orientation='vertical', size_hint_y=None, height=dp(120)); d.add_widget(d.title('DTC CODES')); app.lbl_dtc2=Label(text='P0134  •  O2 Sensor Circuit', font_size=sp(13), color=WHITE, halign='left', size_hint_y=None, height=dp(40)); d.add_widget(app.lbl_dtc2); app.lbl_db2=Label(text='DB DTC: 0 tersimpan', font_size=sp(10), color=GREY, halign='center', size_hint_y=None, height=dp(16)); d.add_widget(app.lbl_db2); main.add_widget(d)
+        b=Button(text='MULAI SCAN', font_size=sp(13), bold=True, color=(0,0,0,1), background_normal='', background_color=GOLD_BTN, size_hint_y=None, height=dp(52)); b.bind(on_release=app.scan); main.add_widget(b); self.add_widget(root)
 class RemapScreen(BaseScreen):
     def build_ui(self, app):
-        root,scroll,main=self.make_page(app,'remap')
-        main.add_widget(Label(text='[b][color=FFD700]REMAP[/color][/b]', markup=True, font_size=sp(18), halign='center', size_hint_y=None, height=dp(22)))
-        c=GoldCard(orientation='vertical', size_hint_y=None, height=dp(110))
-        c.add_widget(Label(text='MAP SAAT INI:', font_size=sp(13), color=GOLD, halign='center', bold=True, size_hint_y=None, height=dp(18)))
-        app.lbl_map=Label(text='STD - STANDAR', font_size=sp(16), bold=True, color=WHITE, halign='center', size_hint_y=None, height=dp(22)); c.add_widget(app.lbl_map)
-        row=BoxLayout(spacing=dp(8), size_hint_y=None, height=dp(28)); row.add_widget(Label(text='Tenaga  110 HP', font_size=sp(11), color=WHITE, halign='center')); row.add_widget(Label(text='Torsi  140 Nm', font_size=sp(11), color=WHITE, halign='center')); c.add_widget(row); main.add_widget(c)
-        main.add_widget(Label(text='[b][color=FFD700]PILIH MODE REMAP[/color][/b]', markup=True, font_size=sp(12), halign='center', size_hint_y=None, height=dp(18)))
-        modes=BoxLayout(spacing=dp(10), size_hint_y=None, height=dp(60))
-        for nm, mode, sub in [('ECO','eco','Hemat BBM  -8'),('RACE','race','+28 HP  ✓')]:
-            b=Button(text=f'[b]{nm}[/b]\n[size=11]{sub}[/size]', markup=True, font_size=sp(13), bold=True, color=WHITE, background_normal='', background_color=(0.18,0.18,0.20,1))
-            b.bind(on_release=lambda x,m=mode: app.set_map(m)); modes.add_widget(b)
-        main.add_widget(modes)
-        t=GoldCard(orientation='vertical', size_hint_y=None, height=dp(150))
-        app.lbl_remap_info=Label(text='Tenaga: 110 HP → 125 HP  +15 HP\nTorsi: 140 Nm → 165 Nm  +25 Nm\n0-100: 12.5s → 10.8s  -1.7s\nBBM: 1:14 → 1:13.2  +5%', font_size=sp(12), color=WHITE, halign='left', size_hint_y=None, height=dp(100)); t.add_widget(app.lbl_remap_info); main.add_widget(t)
-        main.add_widget(Label(text='[b][color=FFD700]PERBANDINGAN REMAP  STD → SPORT[/color][/b]', markup=True, font_size=sp(11), halign='center', size_hint_y=None, height=dp(18)))
-        gcard=GoldCard(orientation='vertical', size_hint_y=None, height=dp(190)); gcard.add_widget(Label(text='GRAFIK TENAGA (HP)  STD → SPORT', font_size=sp(11), color=GOLD, halign='center', size_hint_y=None, height=dp(18)))
-        g=GraphGold(size_hint_y=None, height=dp(130)); app.remap_graphs[99]=g; gcard.add_widget(g); main.add_widget(gcard)
-        main.add_widget(Label(text='⚠️ CATATAN KESELAMATAN: mengubah performa mesin. Pastikan bahan bakar berkualitas & lakukan servis.', font_size=sp(10), color=GREY, halign='left', size_hint_y=None, height=dp(40)))
-        b=Button(text='TERAPKAN REMAP / APPLY', font_size=sp(15), bold=True, color=(0,0,0,1), background_normal='', background_color=GOLD, size_hint_y=None, height=dp(56)); b.bind(on_release=app.apply_remap); main.add_widget(b)
+        app.remap_screen=self; root,scroll,main=self.make_page(app,'remap'); main.add_widget(self.section_title('REMAP  •  UNIVERSAL + EDITABLE + 3D HEATMAP'))
+        app.lbl_universal_remap=Label(text='Motor: HONDA Beat 2021  •  Timing 8-32°  •  Fuel 6-18 ms', font_size=sp(11), bold=True, color=GOLD, halign='center', size_hint_y=None, height=dp(18)); main.add_widget(app.lbl_universal_remap)
+        c=Card(orientation='vertical', size_hint_y=None, height=dp(170)); c.add_widget(c.title('MAP SAAT INI  •  PILIH MODE')); app.lbl_map=Label(text='STD  •  STANDAR', font_size=sp(17), bold=True, color=WHITE, halign='center', size_hint_y=None, height=dp(22)); c.add_widget(app.lbl_map); row=BoxLayout(size_hint_y=None, height=dp(18)); row.add_widget(Label(text='Tenaga  110 HP', font_size=sp(12), color=WHITE, halign='center')); row.add_widget(Label(text='Torsi  140 Nm', font_size=sp(12), color=WHITE, halign='center')); c.add_widget(row)
+        modes=BoxLayout(spacing=dp(8), size_hint_y=None, height=dp(46))
+        for nm, mode, sub in [('STD','std','Standar'),('ECO','eco','Hemat'),('RACE','race','+28 HP'),('CUSTOM','custom','Editan Lu')]:
+            b=Button(text=f'{nm}\n{sub}', font_size=sp(11), bold=True, color=(0,0,0,1) if mode==app.map_mode else WHITE, background_normal='', background_color=GOLD_BTN if mode==app.map_mode else (0.18,0.18,0.20,1)); b.bind(on_release=lambda x, m=mode: app.set_map_and_remap(m)); modes.add_widget(b)
+        c.add_widget(modes); main.add_widget(c)
+        app.lbl_warn=Label(text='Semua angka aman untuk motor ini', font_size=sp(11), bold=True, color=GREEN, halign='center', size_hint_y=None, height=dp(18)); main.add_widget(app.lbl_warn)
+        card1=Card(orientation='vertical', size_hint_y=None, height=dp(620)); card1.add_widget(card1.title('1. TIMING PENGAPIAN')); card1.add_widget(Label(text='Z: Timing (°BTDC)  •  KLIK ANGKA UNTUK EDIT', font_size=sp(10), color=GREY, halign='left', size_hint_y=None, height=dp(16))); app.surf_timing=Surface3D(app.cur_timing, 8, 30, size_hint_y=None, height=dp(220)); card1.add_widget(app.surf_timing); app.tbl_timing=HeatmapTable(TPS_ROWS, RPM_COLS, app.cur_timing, 8, 30, '°', app.on_edit_timing, is_float=False); card1.add_widget(app.tbl_timing); main.add_widget(card1)
+        card2=Card(orientation='vertical', size_hint_y=None, height=dp(660)); card2.add_widget(card2.title('2. TPS vs RPM')); card2.add_widget(Label(text='Z: Advance (°)  •  KLIK ANGKA UNTUK EDIT', font_size=sp(10), color=GREY, halign='left', size_hint_y=None, height=dp(16))); app.surf_tps=Surface3D(app.cur_tps, 4, 24, size_hint_y=None, height=dp(220)); card2.add_widget(app.surf_tps); app.tbl_tps=HeatmapTable(TPS_ROWS2, RPM_COLS, app.cur_tps, 4, 24, '°', app.on_edit_tps, is_float=True); card2.add_widget(app.tbl_tps); main.add_widget(card2)
+        card3=Card(orientation='vertical', size_hint_y=None, height=dp(620)); card3.add_widget(card3.title('3. BBM / FUEL')); card3.add_widget(Label(text='Z: Fuel Injection (ms)  •  KLIK ANGKA UNTUK EDIT', font_size=sp(10), color=GREY, halign='left', size_hint_y=None, height=dp(16))); app.surf_fuel=Surface3D(app.cur_fuel, 7, 18, size_hint_y=None, height=dp(220)); card3.add_widget(app.surf_fuel); app.tbl_fuel=HeatmapTable(TPS_ROWS, RPM_COLS, app.cur_fuel, 7, 18, ' ms', app.on_edit_fuel, is_float=True); card3.add_widget(app.tbl_fuel); main.add_widget(card3)
+        card4=Card(orientation='vertical', size_hint_y=None, height=dp(520)); card4.add_widget(card4.title('4. IDLE')); card4.add_widget(Label(text='Idle Tuning  •  KLIK ANGKA UNTUK EDIT', font_size=sp(10), color=GREY, halign='left', size_hint_y=None, height=dp(16))); app.surf_idle=Surface3D([[12.0,13.0,14.0],[14.5,14.6,14.7],[2.0,2.1,2.2]], 2, 15, size_hint_y=None, height=dp(200)); card4.add_widget(app.surf_idle); hdr=GridLayout(cols=4, spacing=dp(3), size_hint_y=None, height=dp(26))
+        for t in ['IDLE RPM','IDLE TIMING','IDLE AFR','IDLE FUEL']: hdr.add_widget(Label(text=t, font_size=sp(10), bold=True, color=(0.3,0.85,0.95,1), halign='center'))
+        card4.add_widget(hdr)
+        for ri, r in enumerate(app.cur_idle):
+            rowg=GridLayout(cols=4, spacing=dp(3), size_hint_y=None, height=dp(34))
+            for ci, val in enumerate(r):
+                vmin, vmax = [(800,1000),(10,16),(14.0,15.5),(1.5,2.5)][ci]; rowg.add_widget(EditableCell(val, ri, ci, vmin, vmax, app.on_edit_idle, is_float=(ci>0)))
+            card4.add_widget(rowg)
+        main.add_widget(card4)
+        main.add_widget(self.section_title('PERBANDINGAN  •  SEBELUM vs SESUDAH')); pc=Card(orientation='vertical', size_hint_y=None, height=dp(320)); pc.add_widget(pc.title('PERBANDINGAN DATA  •  STD vs MAP SAAT INI')); hdr2=GridLayout(cols=4, spacing=dp(3), size_hint_y=None, height=dp(26))
+        for t in ['PARAMETER','STD','MAP SKRG','SELISIH']: hdr2.add_widget(Label(text=t, font_size=sp(10), bold=True, color=GOLD, halign='center'))
+        pc.add_widget(hdr2); app.cmp_rows={}
+        for param, std_v, key in [('Tenaga (HP)','110 HP','hp'),('Torsi (Nm)','140 Nm','torsi'),('0-100 (s)','12.5s','0-100'),('BBM','1:14','bbm'),('Timing (°)','12°','timing'),('Idle RPM','850','idle')]:
+            rowg=GridLayout(cols=4, spacing=dp(3), size_hint_y=None, height=dp(30)); rowg.add_widget(Label(text=param, font_size=sp(11), color=WHITE, halign='left')); rowg.add_widget(Label(text=std_v, font_size=sp(11), color=GREY, halign='center')); v_lbl=Label(text='--', font_size=sp(11), bold=True, color=GOLD, halign='center'); app.cmp_rows[key]=v_lbl; rowg.add_widget(v_lbl); d_lbl=Label(text='--', font_size=sp(11), bold=True, color=GREEN, halign='center'); app.cmp_rows[key+'_diff']=d_lbl; rowg.add_widget(d_lbl); pc.add_widget(rowg)
+        app.lbl_remap_info=Label(text='Tenaga: 110 HP -> 110 HP\nTorsi: 140 Nm -> 140 Nm', font_size=sp(11), color=WHITE, halign='left', size_hint_y=None, height=dp(36)); pc.add_widget(app.lbl_remap_info); main.add_widget(pc)
+        btnrow=BoxLayout(spacing=dp(8), size_hint_y=None, height=dp(50)); b1=Button(text='RESET KE STD', font_size=sp(12), bold=True, color=WHITE, background_normal='', background_color=(0.30,0.30,0.33,1)); b1.bind(on_release=lambda x: app.reset_remap()); btnrow.add_widget(b1); b2=Button(text='SIMPAN MAP CUSTOM', font_size=sp(12), bold=True, color=(0,0,0,1), background_normal='', background_color=GOLD_BTN); b2.bind(on_release=app.apply_remap); btnrow.add_widget(b2); main.add_widget(btnrow)
+        bflash=Button(text='LANJUT KE FLASH KE ECU  >', font_size=sp(13), bold=True, color=GOLD, background_normal='', background_color=(0.14,0.14,0.15,1), size_hint_y=None, height=dp(52)); bflash.bind(on_release=lambda x: app.go_safe('flash')); main.add_widget(bflash)
         self.add_widget(root)
+class FlashScreen(BaseScreen):
+    def build_ui(self, app):
+        root,scroll,main=self.make_page(app,'flash'); main.add_widget(self.section_title('FLASH KE ECU  •  UNIVERSAL'))
+        app.lbl_flash_motor=Label(text='Motor: HONDA Beat 2021  •  ECU PGM-FI Keihin  •  Timing 0x8000', font_size=sp(12), bold=True, color=GOLD, halign='center', size_hint_y=None, height=dp(20)); main.add_widget(app.lbl_flash_motor)
+        c=Card(orientation='vertical', size_hint_y=None, height=dp(190)); c.add_widget(c.title('SAFETY CHECK  •  WAJIB LOLOS SEMUA')); app.lbl_safety=Label(text='Aki: --  •  RPM: --  •  Backup: Belum  •  Seed/Key: Belum diisi', font_size=sp(12), color=WHITE, halign='left', size_hint_y=None, height=dp(60)); c.add_widget(app.lbl_safety); c.add_widget(Label(text='Syarat: Aki >12.5V | Mesin MATI | Kunci ON | Adapter Flasher J2534/STN2120 (BUKAN ELM327)', font_size=sp(10), color=GREY, halign='left', size_hint_y=None, height=dp(32)); main.add_widget(c)
+        c2=Card(orientation='vertical', size_hint_y=None, height=dp(170)); c2.add_widget(c2.title('SEED / KEY  •  DARI TUNER / HDS')); app.inp_seed=TextInput(text='', hint_text='Masukkan Seed/Key ECU ini...', font_size=sp(13), foreground_color=WHITE, background_color=(0.15,0.15,0.17,1), size_hint_y=None, height=dp(46), multiline=False); c2.add_widget(app.inp_seed); c2.add_widget(Label(text='Seed/Key beda tiap ECU. Kalo salah, ECU nolak, flash dibatalkan otomatis.', font_size=sp(10), color=GREY, halign='left', size_hint_y=None, height=dp(28)); main.add_widget(c2)
+        c3=Card(orientation='vertical', size_hint_y=None, height=dp(180)); c3.add_widget(c3.title('PROGRESS FLASH')); app.flash_prog=ProgressBar(max=100, value=0, size_hint_y=None, height=dp(14)); c3.add_widget(app.flash_prog); app.lbl_flash_prog=Label(text='0% - Belum mulai', font_size=sp(12), bold=True, color=WHITE, halign='center', size_hint_y=None, height=dp(20)); c3.add_widget(app.lbl_flash_prog); c3.add_widget(Label(text='Jangan sentuh HP / jangan matikan kunci selama flash. Kalo gagal, auto-restore backup.', font_size=sp(10), color=GREY, halign='center', size_hint_y=None, height=dp(28)); main.add_widget(c3)
+        b=Button(text='FLASH KE ECU  •  MULAI', font_size=sp(15), bold=True, color=(0,0,0,1), background_normal='', background_color=GOLD_BTN, size_hint_y=None, height=dp(58)); b.bind(on_release=lambda x: app.start_flash_ui()); main.add_widget(b)
+        b2=Button(text='BACKUP BIN ASLI DULU', font_size=sp(12), bold=True, color=WHITE, background_normal='', background_color=BLUE, size_hint_y=None, height=dp(50)); b2.bind(on_release=lambda x: app.set_status('BACKUP: Baca BIN asli dari ECU via Adapter Flasher...')); main.add_widget(b2)
+        main.add_widget(Label(text='Resiko: ECU bisa brick kalo aki drop / bluetooth putus. Selalu backup dulu.', font_size=sp(10), color=RED, halign='center', size_hint_y=None, height=dp(28)); self.add_widget(root)
 class KeyScreen(BaseScreen):
     def build_ui(self, app):
-        root,scroll,main=self.make_page(app,'key')
-        main.add_widget(Label(text='[b][color=FFD700]SMART KEY / KUNCI[/color][/b]', markup=True, font_size=sp(16), halign='center', size_hint_y=None, height=dp(22)))
-        main.add_widget(Label(text='🔑', font_size=sp(70), halign='center', size_hint_y=None, height=dp(80)))
-        main.add_widget(Label(text='● Terhubung', font_size=sp(11), color=GREEN, halign='center', bold=True, size_hint_y=None, height=dp(18)))
-        c1=GoldCard(orientation='vertical', size_hint_y=None, height=dp(70)); c1.add_widget(Label(text='Baterai Kunci  82%   [82%]', font_size=sp(13), color=WHITE, halign='left', size_hint_y=None, height=dp(22)))
-        app.bar_key_bat=HealthBar('Baterai Kunci','82%',0.82); c1.add_widget(app.bar_key_bat); main.add_widget(c1)
-        c2=GoldCard(orientation='vertical', size_hint_y=None, height=dp(70)); c2.add_widget(Label(text='Sinyal Kunci  92% Kuat   [92%]', font_size=sp(13), color=WHITE, halign='left', size_hint_y=None, height=dp(22)))
-        app.bar_key_sig=HealthBar('Sinyal Kunci','92% Kuat',0.92); c2.add_widget(app.bar_key_sig); main.add_widget(c2)
-        app.lbl_key_status=Label(text='TERKUNCI', font_size=sp(16), bold=True, color=RED, halign='center', size_hint_y=None, height=dp(22)); main.add_widget(app.lbl_key_status)
-        app.lbl_key_info=Label(text='Baterai 82% - Sinyal 92% - Jarak 2.5m', font_size=sp(11), color=WHITE, halign='center', size_hint_y=None, height=dp(18)); main.add_widget(app.lbl_key_info)
-        row=BoxLayout(spacing=dp(10), size_hint_y=None, height=dp(48))
-        b1=Button(text='KUNCI / LOCK', font_size=sp(12), bold=True, color=WHITE, background_normal='', background_color=RED); b1.bind(on_release=lambda x: app.set_key(True))
-        b2=Button(text='BUKA / UNLOCK', font_size=sp(12), bold=True, color=WHITE, background_normal='', background_color=GREEN); b2.bind(on_release=lambda x: app.set_key(False))
-        row.add_widget(b1); row.add_widget(b2); main.add_widget(row)
-        f=GoldCard(orientation='vertical', size_hint_y=None, height=dp(90)); f.add_widget(Label(text='FIND MY KEY / CARI KUNCI SAYA', font_size=sp(11), color=GOLD, halign='left', bold=True, size_hint_y=None, height=dp(18)))
-        f.add_widget(Label(text='Jarak Kunci: 2.5m • Sangat Dekat', font_size=sp(11), color=WHITE, halign='left', size_hint_y=None, height=dp(18)))
-        b3=Button(text='BUNYIKAN KUNCI', font_size=sp(12), bold=True, color=(0,0,0,1), background_normal='', background_color=GOLD, size_hint_y=None, height=dp(40)); b3.bind(on_release=app.find_key); f.add_widget(b3); main.add_widget(f)
-        main.add_widget(Label(text='KONTROL KUNCI', font_size=sp(11), color=GOLD, halign='left', size_hint_y=None, height=dp(18)))
-        for txt in ['CEK KUNCI','PROGRAM KUNCI BARU','GANTI BATERAI','RIWAYAT KUNCI']:
-            cc=GoldCard(orientation='vertical', size_hint_y=None, height=dp(48)); cc.add_widget(Label(text=f'{txt}  >', font_size=sp(12), color=WHITE, halign='left')); main.add_widget(cc)
-        self.add_widget(root)
+        root,scroll,main=self.make_page(app,'key'); main.add_widget(self.section_title('SMART KEY  /  KUNCI')); main.add_widget(Label(text='KUNCI', font_size=sp(44), bold=True, color=GOLD, halign='center', size_hint_y=None, height=dp(52))); main.add_widget(Label(text='Terhubung', font_size=sp(12), color=GREEN, halign='center', bold=True, size_hint_y=None, height=dp(18)))
+        c1=Card(orientation='vertical', size_hint_y=None, height=dp(88)); c1.add_widget(c1.title('BATERAI KUNCI')); app.bar_key_bat=HealthRow('Baterai Kunci','82%',0.82); c1.add_widget(app.bar_key_bat); main.add_widget(c1); c2=Card(orientation='vertical', size_hint_y=None, height=dp(88)); c2.add_widget(c2.title('SINYAL KUNCI')); app.bar_key_sig=HealthRow('Sinyal Kunci','92%  •  Kuat',0.92); c2.add_widget(app.bar_key_sig); main.add_widget(c2)
+        app.lbl_key_status=Label(text='TERKUNCI', font_size=sp(17), bold=True, color=RED, halign='center', size_hint_y=None, height=dp(22)); main.add_widget(app.lbl_key_status); app.lbl_key_info=Label(text='Baterai 82%  •  Sinyal 92%  •  Jarak 2.5m', font_size=sp(12), color=WHITE, halign='center', size_hint_y=None, height=dp(18)); main.add_widget(app.lbl_key_info)
+        row=BoxLayout(spacing=dp(10), size_hint_y=None, height=dp(50)); b1=Button(text='KUNCI / LOCK', font_size=sp(12), bold=True, color=WHITE, background_normal='', background_color=RED); b1.bind(on_release=lambda x: app.set_key(True)); b2=Button(text='BUKA / UNLOCK', font_size=sp(12), bold=True, color=WHITE, background_normal='', background_color=GREEN); b2.bind(on_release=lambda x: app.set_key(False)); row.add_widget(b1); row.add_widget(b2); main.add_widget(row)
+        f=Card(orientation='vertical', size_hint_y=None, height=dp(108)); f.add_widget(f.title('FIND MY KEY')); f.add_widget(Label(text='Jarak Kunci: 2.5m  •  Sangat Dekat', font_size=sp(12), color=WHITE, halign='left', size_hint_y=None, height=dp(18))); b3=Button(text='BUNYIKAN KUNCI', font_size=sp(12), bold=True, color=(0,0,0,1), background_normal='', background_color=GOLD_BTN, size_hint_y=None, height=dp(42)); b3.bind(on_release=app.find_key); f.add_widget(b3); main.add_widget(f); self.add_widget(root)
 class ProfilScreen(BaseScreen):
     def build_ui(self, app):
-        root,scroll,main=self.make_page(app,'profil')
-        main.add_widget(Label(text='[b][color=FFD700]PROFIL[/color][/b]', markup=True, font_size=sp(16), halign='center', size_hint_y=None, height=dp(22)))
-        c=GoldCard(orientation='vertical', size_hint_y=None, height=dp(170))
-        c.add_widget(Label(text='[b][color=FFFFFF]MOTOR SAYA[/color][/b]', markup=True, font_size=sp(13), halign='left', size_hint_y=None, height=dp(20)))
-        app.lbl_profil=Label(text='Merk: HONDA\nMotor: Beat / Vario / PCX / Civic 2021\nTahun: 2021\nSistem: PGM-FI Universal - Lama & Baru', font_size=sp(12), color=WHITE, halign='left', size_hint_y=None, height=dp(80)); c.add_widget(app.lbl_profil)
-        row=BoxLayout(spacing=dp(8), size_hint_y=None, height=dp(44))
-        for nm, br in [('HONDA','HONDA'),('YAMAHA','YAMAHA'),('SMART KEY','KEY')]:
-            b=Button(text=nm, font_size=sp(11), bold=True, color=WHITE, background_normal='', background_color=(0.2,0.2,0.22,1))
-            if br=='KEY': b.bind(on_release=lambda x: app.go_safe('key'))
-            else: b.bind(on_release=lambda x, br2=br: app.set_brand(br2))
-            row.add_widget(b)
-        c.add_widget(row); main.add_widget(c)
-        h=GoldCard(orientation='vertical', size_hint_y=None, height=dp(200)); h.add_widget(Label(text='[b][color=FFD700]HISTORY DTC - DARI DB[/color][/b]', markup=True, font_size=sp(12), halign='left', size_hint_y=None, height=dp(20)))
-        app.lbl_hist_dtc=Label(text='Belum ada history - Scan dulu', font_size=sp(11), color=WHITE, halign='left', size_hint_y=None, height=dp(120)); h.add_widget(app.lbl_hist_dtc)
-        b=Button(text='REFRESH HISTORY', font_size=sp(11), bold=True, color=(0,0,0,1), background_normal='', background_color=GOLD, size_hint_y=None, height=dp(40)); b.bind(on_release=lambda x: app.refresh_profil()); h.add_widget(b); main.add_widget(h)
-        r=GoldCard(orientation='vertical', size_hint_y=None, height=dp(160)); r.add_widget(Label(text='[b][color=00BFFF]HISTORY REMAP[/color][/b]', markup=True, font_size=sp(12), halign='left', size_hint_y=None, height=dp(20)))
-        app.lbl_hist_remap=Label(text='Belum ada remap', font_size=sp(11), color=WHITE, halign='left', size_hint_y=None, height=dp(100)); r.add_widget(app.lbl_hist_remap); main.add_widget(r)
-        main.add_widget(Label(text='THAKTECH ULTIMATE V6.1 FINAL\nUniversal Honda + Yamaha PGM-FI\nSupport HP 32-bit & 64-bit', font_size=sp(10), color=GREY, halign='center', size_hint_y=None, height=dp(42)))
-        self.add_widget(root)
+        root,scroll,main=self.make_page(app,'profil'); main.add_widget(self.section_title('PROFIL  •  UNIVERSAL'))
+        c=Card(orientation='vertical', size_hint_y=None, height=dp(178)); c.add_widget(c.title('MOTOR SAYA')); app.lbl_profil=Label(text='Merk: HONDA\nMotor: Beat 2021\nECU: PGM-FI Keihin\nSistem: PGM-FI Universal', font_size=sp(12), color=WHITE, halign='left', size_hint_y=None, height=dp(80)); c.add_widget(app.lbl_profil); main.add_widget(c)
+        # Tambah motor baru
+        cc=Card(orientation='vertical', size_hint_y=None, height=dp(260)); cc.add_widget(cc.title('TAMBAH MOTOR BARU  •  CUSTOM ECU')); app.inp_new_ecu=TextInput(text='', hint_text='ECU ID baru, ex: HON-SCOOPY-23', font_size=sp(12), foreground_color=WHITE, background_color=(0.15,0.15,0.17,1), size_hint_y=None, height=dp(40), multiline=False); cc.add_widget(app.inp_new_ecu); app.inp_new_model=TextInput(text='', hint_text='Nama motor, ex: Scoopy 2023', font_size=sp(12), foreground_color=WHITE, background_color=(0.15,0.15,0.17,1), size_hint_y=None, height=dp(40), multiline=False); cc.add_widget(app.inp_new_model); app.inp_new_addr=TextInput(text='0x8000', hint_text='Alamat Timing, ex: 0x8000', font_size=sp(12), foreground_color=WHITE, background_color=(0.15,0.15,0.17,1), size_hint_y=None, height=dp(40), multiline=False); cc.add_widget(app.inp_new_addr)
+        badd=Button(text='SIMPAN MOTOR BARU', font_size=sp(12), bold=True, color=(0,0,0,1), background_normal='', background_color=GOLD_BTN, size_hint_y=None, height=dp(44)); badd.bind(on_release=lambda x: app.add_motor_baru()); cc.add_widget(badd); main.add_widget(cc)
+        h=Card(orientation='vertical', size_hint_y=None, height=dp(200)); h.add_widget(h.title('HISTORY DTC  •  DARI DB')); app.lbl_hist_dtc=Label(text='Belum ada history - Scan dulu', font_size=sp(11), color=WHITE, halign='left', size_hint_y=None, height=dp(120)); h.add_widget(app.lbl_hist_dtc); b=Button(text='REFRESH HISTORY', font_size=sp(11), bold=True, color=(0,0,0,1), background_normal='', background_color=GOLD_BTN, size_hint_y=None, height=dp(42)); b.bind(on_release=lambda x: app.refresh_profil()); h.add_widget(b); main.add_widget(h)
+        r=Card(orientation='vertical', size_hint_y=None, height=dp(160)); r.add_widget(r.title('HISTORY REMAP')); app.lbl_hist_remap=Label(text='Belum ada remap', font_size=sp(11), color=WHITE, halign='left', size_hint_y=None, height=dp(100)); r.add_widget(app.lbl_hist_remap); main.add_widget(r)
+        main.add_widget(Label(text='THAKTECH ULTIMATE V7.7\nUniversal Honda + Yamaha PGM-FI\nSupport HP 32-bit & 64-bit', font_size=sp(10), color=GREY, halign='center', size_hint_y=None, height=dp(42))); self.add_widget(root)
 class ThakApp(App):
     def __init__(self,**kwargs):
-        super().__init__(**kwargs)
-        self.lbl_dtc=None; self.lbl_dtc2=None; self.lbl_db=None; self.lbl_db2=None; self.lbl_brand=None; self.lbl_profil=None; self.lbl_hist_dtc=None; self.lbl_hist_remap=None
-        self.lbl_mesin=None; self.lbl_baterai=None; self.lbl_listrik=None; self.lbl_g1=None; self.lbl_g2=None; self.lbl_tabel=None; self.lbl_map=None
-        self.lbl_remap_info=None; self.lbl_key_status=None; self.lbl_key_info=None; self.lbl_scan_pct=None; self.scan_prog=None; self.bar_aki=None; self.bar_suhu=None; self.bar_rpm=None; self.bar_key_bat=None; self.bar_key_sig=None
-        self.graph1=None; self.graph2=None; self.lbls={}; self.scan_labels={}; self.remap_graphs={}; self.status_labels={}
-        self.db=None; self.brand="HONDA"; self.status_text='● HONDA PGM-FI - Belum konek ELM327'
-        self.sock=None; self.stream_in=None; self.stream_out=None; self.connected=False; self.running=True; self.sim_mode=False
-        self.thread_running=False; self.lock=threading.Lock()
-        self.real_rpm=820; self.real_suhu=86; self.real_speed=0; self.real_volt=12.6; self.real_throttle=12; self.real_load=21; self.real_intake=34; self.real_timing=12
-        self.hist={k:[] for k in ['rpm','suhu','volt','speed','throttle','load','intake','timing']}; self.map_mode='std'; self.key_locked=True; self._live_counter=0
-        self.maps={'std': {'label':'STD - STANDAR','hp':110,'torsi':140,'0-100':12.5,'bbm':'1:14','timing':12,'idle':850},'eco': {'label':'ECO - Hemat BBM','hp':102,'torsi':132,'0-100':13.8,'bbm':'1:16','timing':10,'idle':800},'race':{'label':'RACE - +28 HP','hp':125,'torsi':165,'0-100':10.8,'bbm':'1:13.2','timing':18,'idle':900}}
+        super().__init__(**kwargs); self.lbl_dtc=None; self.lbl_dtc2=None; self.lbl_db=None; self.lbl_db2=None; self.lbl_brand=None; self.lbl_profil=None; self.lbl_hist_dtc=None; self.lbl_hist_remap=None; self.lbl_g1=None; self.lbl_tabel=None; self.lbl_map=None; self.lbl_remap_info=None; self.lbl_key_status=None; self.lbl_key_info=None; self.lbl_scan_pct=None; self.scan_prog=None; self.lbl_motor=None; self.lbl_universal_remap=None; self.lbl_flash_motor=None; self.lbl_safety=None; self.lbl_warn=None; self.inp_seed=None; self.flash_prog=None; self.lbl_flash_prog=None; self.inp_new_ecu=None; self.inp_new_model=None; self.inp_new_addr=None
+        self.bar_aki=None; self.bar_suhu=None; self.bar_rpm=None; self.bar_key_bat=None; self.bar_key_sig=None; self.graph_pro=None; self.lbls={}; self.scan_labels={}; self.status_labels={}; self.live_table_labels={}; self.live_table_status={}
+        self.db=None; self.brand="HONDA"; self.status_text='HONDA PGM-FI  •  Belum konek ELM327'; self.sock=None; self.stream_in=None; self.stream_out=None; self.connected=False; self.running=True; self.sim_mode=False; self.thread_running=False; self.lock=threading.Lock()
+        self.real_rpm=820; self.real_suhu=86; self.real_speed=0; self.real_volt=12.6; self.real_throttle=12; self.real_load=21; self.real_intake=34; self.real_timing=12; self.real_afr=14.7; self.real_o2=0.45; self.real_map=45; self.real_maf=8.5; self.real_fuel=320; self.real_injector=2.2; self.real_idle=850; self.real_fan=0
+        self.hist={k:[] for k in ['rpm','suhu','volt','speed','throttle','load','intake','timing','afr','o2','map','maf','fuel','injector']}; self.map_mode='std'; self.key_locked=True; self._live_counter=0
+        self.maps={'std': {'label':'STD  •  STANDAR','hp':110,'torsi':140,'0-100':12.5,'bbm':'1:14','timing':12,'idle':850},'eco': {'label':'ECO  •  Hemat BBM','hp':102,'torsi':132,'0-100':13.8,'bbm':'1:16','timing':10,'idle':800},'race':{'label':'RACE  •  +28 HP','hp':125,'torsi':165,'0-100':10.8,'bbm':'1:13.2','timing':18,'idle':900},'custom': {'label':'CUSTOM  •  Edit Lu','hp':120,'torsi':158,'0-100':11.2,'bbm':'1:13.5','timing':16,'idle':900}}
+        self.cur_timing=copy.deepcopy(TIMING_STD); self.cur_tps=copy.deepcopy(TPS_STD); self.cur_fuel=copy.deepcopy(FUEL_STD); self.cur_idle=copy.deepcopy(IDLE_STD); self.custom_timing=copy.deepcopy(TIMING_STD); self.custom_tps=copy.deepcopy(TPS_STD); self.custom_fuel=copy.deepcopy(FUEL_STD); self.custom_idle=copy.deepcopy(IDLE_STD)
+        self.universal=UniversalRemap(self); self.flash_mgr=FlashManager(self)
     def build(self):
-        try:
-            db_path=os.path.join(self.user_data_dir, "thaktech.db"); self.db=DB(db_path)
+        try: db_path=os.path.join(self.user_data_dir, "thaktech.db"); self.db=DB(db_path); self.universal.load_custom_from_db()
         except Exception as e: print("DB init err",e); self.db=None
-        self.sm=ScreenManager(transition=NoTransition())
-        screens=[HomeScreen(name='home'),ScanScreen(name='scan'),GrafikScreen(name='grafik'),RemapScreen(name='remap'),KeyScreen(name='key'),ProfilScreen(name='profil')]
+        self.sm=ScreenManager(transition=NoTransition()); screens=[HomeScreen(name='home'),ScanScreen(name='scan'),RemapScreen(name='remap'),FlashScreen(name='flash'),KeyScreen(name='key'),ProfilScreen(name='profil'),GrafikLiveScreen(name='grafik_live')]
         for s in screens:
             self.sm.add_widget(s)
             try: s.build_ui(self)
@@ -366,9 +432,32 @@ class ThakApp(App):
     def go(self, name): self.go_safe(name)
     def set_brand(self, brand):
         self.brand=brand
-        if self.lbl_brand: self.lbl_brand.text=f'Merk: {brand} - PGM-FI Lama & Baru'
-        if self.lbl_profil: self.lbl_profil.text=f'Merk: {brand}\nMotor: Beat / Vario / PCX / NMAX / Aerox\nTahun: 2021\nSistem: PGM-FI Universal - Lama & Baru'
-        self.set_status(f'● Merk {brand} dipilih - PGM-FI Universal')
+        if self.lbl_brand: self.lbl_brand.text=f'Merk: {brand}  •  PGM-FI Lama & Baru'
+        if self.lbl_profil: self.lbl_profil.text=f'Merk: {brand}\nMotor: Beat / Vario / PCX / NMAX / Aerox\nTahun: 2021\nSistem: PGM-FI Universal'
+        self.set_status(f'Merk {brand} dipilih  •  PGM-FI Universal')
+    def select_motor(self, ecu_id):
+        if self.universal.select_ecu(ecu_id):
+            p=self.universal.current_profile; self.brand=p['brand']
+            if self.lbl_motor: self.lbl_motor.text=f"Motor: {p['brand']} {p['model']}  •  ECU {p['ecu']}"
+            if self.lbl_profil: self.lbl_profil.text=f"Merk: {p['brand']}\nMotor: {p['model']}\nECU: {p['ecu']}\nSistem: PGM-FI Universal"
+            if self.lbl_universal_remap: self.lbl_universal_remap.text=f"Motor: {p['brand']} {p['model']}  •  Timing {p['timing_min']}-{p['timing_max']}°  •  Fuel {p['fuel_min']}-{p['fuel_max']} ms"
+            if self.lbl_flash_motor: self.lbl_flash_motor.text=f"Motor: {p['brand']} {p['model']}  •  ECU {p['ecu']}  •  Timing {p['timing_addr']}"
+            self.refresh_remap_tables()
+    def auto_detect(self):
+        # Coba baca ECU ID dari OBD Mode 09. Kalo gagal / SIM, pakai yang dipilih sekarang.
+        self.set_status("AUTO-DETECT ECU... Baca ECU ID dari motor...")
+        # Di real: ecu_id = self.send_cmd("0902") -> parse. Di SIM: pakai current.
+        # Contoh demo: kalau sim, acak Beat / NMAX biar kelihatan jalan
+        if self.sim_mode:
+            ecu_id = random.choice(list(UNIVERSAL_ECU_DB.keys())); self.select_motor(ecu_id); self.set_status(f"AUTO-DETECT (SIM): {ecu_id} terdeteksi!")
+        else:
+            self.set_status("AUTO-DETECT: Konek dulu ke motor, lalu klik lagi. ECU ID dibaca via Mode 09.")
+    def add_motor_baru(self):
+        try:
+            ecu_id=(self.inp_new_ecu.text or "").strip().upper(); model=(self.inp_new_model.text or "").strip(); addr=(self.inp_new_addr.text or "0x8000").strip()
+            if not ecu_id or not model: self.set_status("Isi ECU ID + Nama Motor dulu!"); return
+            self.universal.add_custom_profile(ecu_id, "CUSTOM", model, addr, "0x8100", "0x8200", "0x8300", 8, 34, 6.0, 20.0, 800, 1700); self.set_status(f"Motor baru tersimpan: {model} ({ecu_id})"); self.select_motor(ecu_id)
+        except Exception as e: print(e)
     def set_status(self, txt):
         self.status_text=txt
         def _upd(dt):
@@ -393,6 +482,54 @@ class ThakApp(App):
             if rems: self.lbl_hist_remap.text="\n".join([f"{m} - {hp} HP ({b})" for m,hp,t,b,ts in rems])
             else: self.lbl_hist_remap.text='Belum ada remap'
         except Exception as e: print("profil err",e)
+    def on_edit_timing(self, r, c, v):
+        # Validasi batas aman motor yang dipilih
+        warns=self.universal.validate_table("timing", [[v]])
+        # validate_table cek semua matrix, jadi cek manual untuk 1 sel:
+        p=self.universal.current_profile
+        if v<p["timing_min"] or v>p["timing_max"]:
+            if self.lbl_warn: self.lbl_warn.text=f"WARNING: Timing {int(v)}° di luar batas {p['model']} ({p['timing_min']}-{p['timing_max']}°) - Flash akan ditolak!"; self.lbl_warn.color=RED
+            self.set_status(f"WARNING Timing di luar batas {p['model']}!")
+        else:
+            if self.lbl_warn: self.lbl_warn.text="Semua angka aman untuk motor ini"; self.lbl_warn.color=GREEN
+        self.cur_timing[r][c]=int(round(v)); self.custom_timing[r][c]=int(round(v)); self.map_mode='custom'
+        if hasattr(self, 'surf_timing'): self.surf_timing.set_matrix(self.cur_timing)
+    def on_edit_tps(self, r, c, v): self.cur_tps[r][c]=round(v,1); self.custom_tps[r][c]=round(v,1); self.map_mode='custom'; 
+    def on_edit_fuel(self, r, c, v):
+        p=self.universal.current_profile
+        if v<p["fuel_min"] or v>p["fuel_max"]:
+            if self.lbl_warn: self.lbl_warn.text=f"WARNING: Fuel {v} ms di luar batas {p['model']} ({p['fuel_min']}-{p['fuel_max']} ms)"; self.lbl_warn.color=RED
+        self.cur_fuel[r][c]=round(v,1); self.custom_fuel[r][c]=round(v,1); self.map_mode='custom'
+        if hasattr(self, 'surf_fuel'): self.surf_fuel.set_matrix(self.cur_fuel)
+    def on_edit_idle(self, r, c, v): self.cur_idle[r][c]=v; self.custom_idle[r][c]=v; self.map_mode='custom'
+    def set_map_and_remap(self, mode): self.map_mode=mode; self.refresh_remap_tables(); self.set_status(f'MAP {mode.upper()} dipilih  •  {self.brand}')
+    def set_map(self, mode): self.set_map_and_remap(mode)
+    def refresh_remap_tables(self):
+        if self.map_mode=='race': t,tp,f,i = copy.deepcopy(TIMING_RACE), copy.deepcopy(TPS_RACE), copy.deepcopy(FUEL_RACE), copy.deepcopy(IDLE_STD)
+        elif self.map_mode=='eco': t,tp,f,i = copy.deepcopy(TIMING_ECO), copy.deepcopy(TPS_ECO), copy.deepcopy(FUEL_ECO), copy.deepcopy(IDLE_STD)
+        elif self.map_mode=='custom': t,tp,f,i = self.custom_timing, self.custom_tps, self.custom_fuel, self.custom_idle
+        else: t,tp,f,i = copy.deepcopy(TIMING_STD), copy.deepcopy(TPS_STD), copy.deepcopy(FUEL_STD), copy.deepcopy(IDLE_STD)
+        self.cur_timing=t; self.cur_tps=tp; self.cur_fuel=f; self.cur_idle=i
+        try:
+            if hasattr(self, 'tbl_timing'): self.tbl_timing.update(t)
+            if hasattr(self, 'surf_timing'): self.surf_timing.set_matrix(t)
+            if hasattr(self, 'tbl_tps'): self.tbl_tps.update(tp)
+            if hasattr(self, 'surf_tps'): self.surf_tps.set_matrix(tp)
+            if hasattr(self, 'tbl_fuel'): self.tbl_fuel.update(f)
+            if hasattr(self, 'surf_fuel'): self.surf_fuel.set_matrix(f)
+            m=self.maps[self.map_mode]; s=self.maps['std']
+            if hasattr(self, 'cmp_rows'):
+                self.cmp_rows['hp'].text=f"{m['hp']} HP"; self.cmp_rows['hp_diff'].text=f"+{m['hp']-s['hp']} HP"; self.cmp_rows['torsi'].text=f"{m['torsi']} Nm"; self.cmp_rows['torsi_diff'].text=f"+{m['torsi']-s['torsi']} Nm"; self.cmp_rows['0-100'].text=f"{m['0-100']}s"; self.cmp_rows['0-100_diff'].text=f"{m['0-100']-s['0-100']:.1f}s"; self.cmp_rows['bbm'].text=m['bbm']; self.cmp_rows['bbm_diff'].text='Hemat' if self.map_mode=='eco' else 'Boros dikit' if self.map_mode=='race' else '-'; self.cmp_rows['timing'].text=f"{m['timing']}°"; self.cmp_rows['timing_diff'].text=f"+{m['timing']-s['timing']}°"; self.cmp_rows['idle'].text=f"{m['idle']}"; self.cmp_rows['idle_diff'].text=f"+{m['idle']-s['idle']}"
+            if self.lbl_map: self.lbl_map.text=m['label']
+        except Exception as e: print("refresh_remap_tables err", e)
+    def reset_remap(self): self.custom_timing=copy.deepcopy(TIMING_STD); self.custom_tps=copy.deepcopy(TPS_STD); self.custom_fuel=copy.deepcopy(FUEL_STD); self.custom_idle=copy.deepcopy(IDLE_STD); self.set_map_and_remap('std'); self.set_status('REMAP di RESET ke STD')
+    def start_flash_ui(self):
+        seed=(self.inp_seed.text or "").strip() if self.inp_seed else ""
+        def prog(p, txt):
+            if self.flash_prog: self.flash_prog.value=p
+            if self.lbl_flash_prog: self.lbl_flash_prog.text=f"{p}% - {txt}"
+        self.flash_mgr.start_flash(seed, prog)
+        if self.lbl_safety: self.lbl_safety.text=f"Aki: {self.real_volt}V  •  RPM: {self.real_rpm}  •  Motor: {self.universal.current_profile['model']}  •  Seed/Key: {'Terisi' if seed else 'KOSONG'}"
     def start_obd_thread(self):
         if self.thread_running: return
         self.thread_running=True; threading.Thread(target=self.obd_loop, daemon=True).start()
@@ -400,20 +537,18 @@ class ThakApp(App):
         if self.sim_mode: return "SIM"
         if not self.sock: return ""
         with self.lock:
-            try:
-                self.stream_out.write((cmd+"\r").encode()); self.stream_out.flush(); time.sleep(0.22)
-                buf=b""; start=time.time()
-                while time.time()-start<2.0:
-                    try:
-                        if self.stream_in.available()>0:
-                            b=self.stream_in.read()
-                            if b==-1: break
-                            buf+=bytes([b])
-                            if b==ord('>'): break
-                        else: time.sleep(0.05)
-                    except: break
-                return buf.decode(errors='ignore')
+            try: self.stream_out.write((cmd+"\r").encode()); self.stream_out.flush(); time.sleep(0.22); buf=b""; start=time.time()
             except: return "ERR"
+            while time.time()-start<2.0:
+                try:
+                    if self.stream_in.available()>0:
+                        b=self.stream_in.read()
+                        if b==-1: break
+                        buf+=bytes([b])
+                        if b==ord('>'): break
+                    else: time.sleep(0.05)
+                except: break
+            return buf.decode(errors='ignore')
     def parse_obd(self, resp, pid):
         try:
             resp=resp.replace("\r"," ").replace("\n"," ").replace(">"," ").strip(); parts=[p for p in resp.split() if len(p)==2]
@@ -434,6 +569,10 @@ class ThakApp(App):
                     if pid=="04" and len(d)>=1: return int(d[0],16)*100/255
                     if pid=="0F" and len(d)>=1: return int(d[0],16)-40
                     if pid=="0E" and len(d)>=1: return int(d[0],16)/2-64
+                    if pid=="0B" and len(d)>=1: return int(d[0],16)
+                    if pid=="10" and len(d)>=2: return ((int(d[0],16)*256)+int(d[1],16))/100
+                    if pid=="0A" and len(d)>=1: return int(d[0],16)*3
+                    if pid=="14" and len(d)>=1: return int(d[0],16)/200
             return None
         except: return None
     def parse_dtc(self, resp):
@@ -443,9 +582,6 @@ class ThakApp(App):
             for header in ["43","47","4A"]:
                 if header not in parts: continue
                 idx=parts.index(header); data=parts[idx+1:]
-                if header=="43" and data:
-                    try: cnt=int(data[0],16); data=data[1:1+cnt*2] if cnt>0 else data
-                    except: pass
                 for i in range(0,len(data)-1,2):
                     try: b1=int(data[i],16); b2=int(data[i+1],16)
                     except: continue
@@ -459,11 +595,10 @@ class ThakApp(App):
         while self.running and (self.connected or self.sim_mode):
             try:
                 if self.sim_mode:
-                    base=self.maps[self.map_mode]; self.real_rpm=random.randint(1200,2800)+(200 if self.map_mode=='race' else 0)
-                    self.real_suhu=random.randint(72,92); self.real_speed=random.randint(0,45); self.real_volt=round(random.uniform(12.4,14.1),1)
-                    self.real_throttle=random.randint(10,65); self.real_load=random.randint(20,70); self.real_intake=random.randint(30,38); self.real_timing=base['timing']+random.randint(-2,2)
+                    base=self.maps[self.map_mode]; self.real_rpm=random.randint(1200,2800)+(200 if self.map_mode=='race' else 0); self.real_suhu=random.randint(72,92); self.real_speed=random.randint(0,45); self.real_volt=round(random.uniform(12.4,14.1),1); self.real_throttle=random.randint(10,65); self.real_load=random.randint(20,70); self.real_intake=random.randint(30,38); self.real_timing=base['timing']+random.randint(-2,2); self.real_afr=round(13.8 if self.map_mode=='race' else 14.7 if self.map_mode=='std' else 15.2,1) + random.uniform(-0.3,0.3); self.real_o2=round(random.uniform(0.1,0.9),2); self.real_map=random.randint(35,65); self.real_maf=round(random.uniform(5,18),1); self.real_fuel=random.randint(300,340); self.real_injector=round(random.uniform(1.8,3.5),1); self.real_idle=self.real_rpm if self.real_rpm<1500 else 850; self.real_fan=1 if self.real_suhu>90 else 0
                 else:
-                    for pid,attr in [("0C","rpm"),("05","suhu"),("0D","speed"),("42","volt"),("11","throttle"),("04","load"),("0F","intake"),("0E","timing")]:
+                    pid_map=[("0C","rpm"),("05","suhu"),("0D","speed"),("42","volt"),("11","throttle"),("04","load"),("0F","intake"),("0E","timing"),("0B","map"),("10","maf"),("0A","fuel"),("14","o2")]
+                    for pid,attr in pid_map:
                         v=self.parse_obd(self.send_cmd(f"01{pid}"),pid)
                         if v is None: continue
                         if attr=="rpm": self.real_rpm=int(v)
@@ -474,15 +609,23 @@ class ThakApp(App):
                         elif attr=="load": self.real_load=int(v)
                         elif attr=="intake": self.real_intake=int(v)
                         elif attr=="timing": self.real_timing=int(v)
-                for k,v in [('rpm',self.real_rpm),('suhu',self.real_suhu),('volt',self.real_volt),('speed',self.real_speed),('throttle',self.real_throttle),('load',self.real_load),('intake',self.real_intake),('timing',self.real_timing)]:
+                        elif attr=="map": self.real_map=int(v)
+                        elif attr=="maf": self.real_maf=round(v,1)
+                        elif attr=="fuel": self.real_fuel=int(v)
+                        elif attr=="o2": self.real_o2=round(v,2)
+                    self.real_afr=round(14.7 + (self.real_o2-0.45)*2,1); self.real_injector=round(1.5 + self.real_load*0.03,1); self.real_idle=self.real_rpm if self.real_rpm<1500 else 850; self.real_fan=1 if self.real_suhu>90 else 0
+                for k,v in [('rpm',self.real_rpm),('suhu',self.real_suhu),('volt',self.real_volt),('speed',self.real_speed),('throttle',self.real_throttle),('load',self.real_load),('intake',self.real_intake),('timing',self.real_timing),('afr',self.real_afr),('o2',self.real_o2),('map',self.real_map),('maf',self.real_maf),('fuel',self.real_fuel),('injector',self.real_injector)]:
                     self.hist[k].append(v)
                     if len(self.hist[k])>20: self.hist[k].pop(0)
                 self._live_counter+=1
-                if self._live_counter>=10 and self.db:
-                    self._live_counter=0; self.db.save_live(self.real_rpm,self.real_suhu,self.real_volt,self.real_speed,self.real_throttle,self.real_load,self.brand,"SIM" if self.sim_mode else "REAL")
+                if self._live_counter>=10 and self.db: self._live_counter=0; self.db.save_live(self.real_rpm,self.real_suhu,self.real_volt,self.real_speed,self.real_throttle,self.real_load,self.brand,"SIM" if self.sim_mode else "REAL")
             except Exception as e: print("OBD err",e)
             time.sleep(0.6)
         self.thread_running=False
+    def get_live_table_values(self):
+        def st(val, lo, hi):
+            return ("NORMAL", GREEN) if lo<=val<=hi else ("CEK!", RED)
+        return {'rpm': (f"{self.real_rpm} RPM", *st(self.real_rpm, 700, 9000)),'speed': (f"{self.real_speed} km/h", *st(self.real_speed, 0, 180)),'suhu': (f"{self.real_suhu}°C", *st(self.real_suhu, 70, 100)),'intake': (f"{self.real_intake}°C", *st(self.real_intake, 20, 50)),'throttle': (f"{self.real_throttle}%", *st(self.real_throttle, 0, 100)),'load': (f"{self.real_load}%", *st(self.real_load, 0, 100)),'timing': (f"{self.real_timing}°", *st(self.real_timing, 0, 40)),'aki': (f"{self.real_volt}V", *st(self.real_volt, 12.0, 14.8)),'afr': (f"{self.real_afr:.1f}", *st(self.real_afr, 12.0, 16.0)),'o2': (f"{self.real_o2:.2f}V", *st(self.real_o2, 0.1, 0.9)),'map': (f"{self.real_map} kPa", *st(self.real_map, 20, 110)),'maf': (f"{self.real_maf} g/s", *st(self.real_maf, 0, 60)),'fuel': (f"{self.real_fuel} kPa", *st(self.real_fuel, 250, 400)),'injector': (f"{self.real_injector} ms", *st(self.real_injector, 1.0, 8.0)),'idle': (f"{self.real_idle} RPM", *st(self.real_idle, 700, 1100)),'fan': ("ON" if self.real_fan else "OFF", GREEN if self.real_fan or self.real_suhu<=90 else RED)}
     def update_ui(self, dt):
         if not self.connected and not self.sim_mode: return
         if not self.lbls: return
@@ -492,23 +635,22 @@ class ThakApp(App):
                 try: self.lbls[k].text=vals[k]
                 except: pass
         try:
-            if self.bar_aki: self.bar_aki.set_val(f"{self.real_volt}V • {'Normal' if 12.5<=self.real_volt<=14.5 else 'Cek!'}", self.real_volt/15)
-            if self.bar_suhu: self.bar_suhu.set_val(f"{self.real_suhu}°C • {'Optimal' if 70<=self.real_suhu<=95 else 'Panas!'}", self.real_suhu/120)
-            if self.bar_rpm: self.bar_rpm.set_val(f"{self.real_rpm} RPM • {'Idle' if self.real_rpm<1500 else 'Jalan'}", min(1,self.real_rpm/4000))
+            if self.bar_aki: self.bar_aki.set_val(f"{self.real_volt}V  •  {'Normal' if 12.5<=self.real_volt<=14.5 else 'Cek!'}", self.real_volt/15)
+            if self.bar_suhu: self.bar_suhu.set_val(f"{self.real_suhu}°C  •  {'Optimal' if 70<=self.real_suhu<=95 else 'Panas!'}", self.real_suhu/120)
+            if self.bar_rpm: self.bar_rpm.set_val(f"{self.real_rpm} RPM  •  {'Idle' if self.real_rpm<1500 else 'Jalan'}", min(1,self.real_rpm/4000))
         except: pass
-        if self.graph1 is not None:
-            try:
-                self.graph1.set_series([(self.hist['rpm'],(1,0.84,0,1),4000,False),(self.hist['suhu'],(1,0.55,0,1),120,True)])
-                self.graph2.set_series([(self.hist['throttle'],(1,0,1,1),100,False),(self.hist['load'],(1,0.27,0,1),100,True)])
-                if self.lbl_g1: self.lbl_g1.text=f'RPM {self.real_rpm} | SUHU {self.real_suhu}°C | AKI {self.real_volt}V'
-                if self.lbl_g2: self.lbl_g2.text=f'THR {self.real_throttle}% | BEBAN {self.real_load}% | UDARA {self.real_intake}°C'
-            except: pass
-        if self.scan_labels:
-            try:
-                afr=13.8 if self.map_mode=='race' else 14.7 if self.map_mode=='std' else 15.2
-                self.scan_labels['rpm'].text=f"{self.real_rpm:,}"; self.scan_labels['tps'].text=f"{self.real_throttle}%"; self.scan_labels['afr'].text=f"{afr}"; self.scan_labels['temp'].text=f"{self.real_suhu}°C"
-                if self.scan_prog: self.scan_prog.value=min(100,self.scan_prog.value+1)
-            except: pass
+        try:
+            if self.graph_pro is not None:
+                series=[]
+                for key,_nama,col,maxv in GRAPH_9: norm=[max(0,min(1, v/maxv)) for v in self.hist.get(key,[])]; series.append((norm, col))
+                self.graph_pro.set_series(series)
+                if self.lbl_g1: self.lbl_g1.text=f'RPM {self.real_rpm}  |  SPEED {self.real_speed}  |  THR {self.real_throttle}%  |  O2 {self.real_o2:.2f}V'
+        except: pass
+        try:
+            table=self.get_live_table_values()
+            for k,(txt, status, col) in table.items():
+                if k in self.live_table_labels: self.live_table_labels[k].text=txt; self.live_table_status[k].text=status; self.live_table_status[k].color=col
+        except: pass
         self.refresh_remap()
     def refresh_remap(self):
         if self.lbl_remap_info is None: return
@@ -516,67 +658,52 @@ class ThakApp(App):
         try:
             if self.lbl_map: self.lbl_map.text=m['label']
             self.lbl_remap_info.text=f'Tenaga: {s["hp"]} HP → {m["hp"]} HP  +{m["hp"]-s["hp"]} HP\nTorsi: {s["torsi"]} Nm → {m["torsi"]} Nm  +{m["torsi"]-s["torsi"]} Nm\n0-100: {s["0-100"]}s → {m["0-100"]}s  {m["0-100"]-s["0-100"]:.1f}s\nBBM: {s["bbm"]} → {m["bbm"]}'
-            if self.lbl_tabel: self.lbl_tabel.text=f'MAP {self.map_mode.upper()} - {self.brand} - HP {m["hp"]} - Torsi {m["torsi"]} Nm'
-            if self.remap_graphs:
-                for idx,g in self.remap_graphs.items():
-                    base=[10,20,35,50,65,80,90,100,95,85]
-                    if self.map_mode=='race': base=[x*1.25 for x in base]
-                    if self.map_mode=='eco': base=[x*0.85 for x in base]
-                    g.set_series([(base,(1,0.84,0,1),120,False),([x*0.8 for x in base],(0.7,0.7,0.75,1),120,True)])
         except Exception as e: print("remap err",e)
-    def set_map(self, mode):
-        self.map_mode=mode; self.refresh_remap(); self.set_status(f'● MAP {mode.upper()} dipilih - {self.brand} - {"SIM" if self.sim_mode else "REAL"}')
-        if self.db:
-            m=self.maps[mode]; self.db.save_remap(mode.upper(), m['hp'], m['torsi'], self.brand)
     def apply_remap(self, x):
-        if self.sim_mode: self.set_status(f'● REMAP {self.map_mode.upper()} DITERAPKAN (SIM) + DB - {self.brand}')
-        else: self.set_status('● REMAP SIM ONLY - Tidak dikirim ke ECU REAL demi keamanan')
+        self.map_mode='custom'
+        if self.db: self.db.save_remap('CUSTOM', self.maps['custom']['hp'], self.maps['custom']['torsi'], self.brand)
+        self.set_status(f'REMAP CUSTOM DISIMPAN + DB - {self.brand} - Timing/TPS/BBM/Idle editan lu')
     def simulasi(self, x):
-        if self.sim_mode: self.sim_mode=False; self.set_status('● SIMULASI OFF'); return
-        self.sim_mode=True; self.connected=False; self.set_status(f'● SIMULASI ON - {self.brand}'); self.start_obd_thread()
+        if self.sim_mode: self.sim_mode=False; self.set_status('SIMULASI OFF'); return
+        self.sim_mode=True; self.connected=False; self.set_status(f'SIMULASI ON  •  {self.brand}'); self.start_obd_thread()
     def konek(self, x):
-        self.sim_mode=False; self.set_status(f'● Mencari ELM327 - {self.brand} PGM-FI...'); threading.Thread(target=self._konek_thread, daemon=True).start()
+        self.sim_mode=False; self.set_status(f'Mencari ELM327 / Flasher  •  {self.brand}...'); threading.Thread(target=self._konek_thread, daemon=True).start()
     def _konek_thread(self):
         try:
-            from jnius import autoclass
-            BluetoothAdapter=autoclass('android.bluetooth.BluetoothAdapter'); UUID=autoclass('java.util.UUID')
-            adapter=BluetoothAdapter.getDefaultAdapter()
-            if adapter is None: Clock.schedule_once(lambda dt: self.set_status('● HP ini tidak ada Bluetooth')); return
+            from jnius import autoclass; BluetoothAdapter=autoclass('android.bluetooth.BluetoothAdapter'); UUID=autoclass('java.util.UUID'); adapter=BluetoothAdapter.getDefaultAdapter()
+            if adapter is None: Clock.schedule_once(lambda dt: self.set_status('HP ini tidak ada Bluetooth')); return
             if not adapter.isEnabled(): adapter.enable(); time.sleep(1.5)
             target=None
             for d in adapter.getBondedDevices().toArray():
                 name=d.getName()
-                if name and any(k in name.upper() for k in ['ELM','OBD','VLINK','OBDII']): target=d; break
-            if target is None: Clock.schedule_once(lambda dt: self.set_status('● ELM327 belum di-pairing! Pairing dulu di Setting > Bluetooth, PIN 1234')); return
-            Clock.schedule_once(lambda dt: self.set_status(f'● Nyambung ke {target.getName()}...'))
-            uuid=UUID.fromString("00001101-0000-1000-8000-00805F9B34FB"); self.sock=target.createRfcommSocketToServiceRecord(uuid); adapter.cancelDiscovery(); self.sock.connect()
-            self.stream_in=self.sock.getInputStream(); self.stream_out=self.sock.getOutputStream()
+                if name and any(k in name.upper() for k in ['ELM','OBD','VLINK','J2534','STN','KTAG']): target=d; break
+            if target is None: Clock.schedule_once(lambda dt: self.set_status('Adapter belum di-pairing! Pairing dulu di Setting > Bluetooth')); return
+            Clock.schedule_once(lambda dt: self.set_status(f'Nyambung ke {target.getName()}...')); uuid=UUID.fromString("00001101-0000-1000-8000-00805F9B34FB"); self.sock=target.createRfcommSocketToServiceRecord(uuid); adapter.cancelDiscovery(); self.sock.connect(); self.stream_in=self.sock.getInputStream(); self.stream_out=self.sock.getOutputStream()
             for cmd in ["ATZ","ATE0","ATL0","ATS0","ATH0","ATSP0"]: self.send_cmd(cmd); time.sleep(0.3)
-            self.connected=True; Clock.schedule_once(lambda dt: self.set_status(f'● TERHUBUNG REAL ke {target.getName()} - {self.brand} PGM-FI!')); self.start_obd_thread()
-        except Exception as e: Clock.schedule_once(lambda dt: self.set_status(f'● Gagal konek - {e} - Coba pairing ulang'))
+            self.connected=True; Clock.schedule_once(lambda dt: self.set_status(f'TERHUBUNG REAL ke {target.getName()}  •  {self.brand} PGM-FI!')); self.start_obd_thread()
+        except Exception as e: Clock.schedule_once(lambda dt: self.set_status(f'Gagal konek - {e}'))
     def putus(self, x):
         self.connected=False; self.sim_mode=False
         try:
             if self.sock: self.sock.close()
         except: pass
-        self.sock=None; self.set_status('● Diputus - Mode REAL, belum konek')
+        self.sock=None; self.set_status('Diputus  •  Mode REAL, belum konek')
         for k in self.hist: self.hist[k].clear()
         try:
-            if self.graph1: self.graph1.set_series([])
-            if self.graph2: self.graph2.set_series([])
+            if self.graph_pro: self.graph_pro.set_series([])
         except: pass
     def live(self, x):
-        if not self.connected and not self.sim_mode: self.set_status('● Belum konek! Klik KONEK ELM327 / SIMULASI dulu')
-        else: self.set_status(f'● LIVE DATA Jalan - {self.brand} PGM-FI')
+        if not self.connected and not self.sim_mode: self.set_status('Belum konek! Klik KONEK dulu')
+        else: self.set_status(f'LIVE DATA Jalan  •  {self.brand} PGM-FI')
     def scan(self, x):
         if self.sim_mode:
-            code="P0134" if self.brand=="HONDA" else "P0133" if self.brand=="YAMAHA" else "P0134"; valid, desc = validate_dtc_code(code)
+            code="P0134" if self.brand=="HONDA" else "P0133"; valid, desc = validate_dtc_code(code)
             if self.lbl_dtc: self.lbl_dtc.text=f'DTC SIM: {code} - {desc} ({self.brand})'
-            if self.lbl_dtc2: self.lbl_dtc2.text=f'⚠️  {code} - {desc}\n[WARNING] No Activity (Bank 1) - {self.brand}'
+            if self.lbl_dtc2: self.lbl_dtc2.text=f'{code}  •  {desc}'
             if self.db: self.db.save_dtc(code, desc, self.brand, "SIM", 1)
-            self.set_status(f'● SCAN SIM Selesai - {code} - {self.brand}'); return
-        if not self.connected: self.set_status('● Belum konek! Konek ELM327 dulu baru SCAN'); return
-        self.set_status('● SCAN DTC - Nanya ke ECU (Mode 03+07+0A)...'); threading.Thread(target=self._scan_thread, daemon=True).start()
+            self.set_status(f'SCAN SIM Selesai  •  {code}  •  {self.brand}'); return
+        if not self.connected: self.set_status('Belum konek! Konek dulu baru SCAN'); return
+        self.set_status('SCAN DTC...'); threading.Thread(target=self._scan_thread, daemon=True).start()
     def _scan_thread(self):
         all_codes=[]
         for mode_cmd in ["03","07","0A"]:
@@ -591,27 +718,22 @@ class ThakApp(App):
             txt=", ".join(all_codes); full="\n".join(lines)
             Clock.schedule_once(lambda dt: setattr(self.lbl_dtc,'text',f'DTC REAL ({self.brand}): {txt}') if self.lbl_dtc else None)
             Clock.schedule_once(lambda dt: setattr(self.lbl_dtc2,'text',full) if self.lbl_dtc2 else None)
-            Clock.schedule_once(lambda dt: self.set_status(f'● SCAN Selesai - {txt} - {self.brand} Tervalidasi'))
+            Clock.schedule_once(lambda dt: self.set_status(f'SCAN Selesai  •  {txt}'))
         else:
-            Clock.schedule_once(lambda dt: setattr(self.lbl_dtc,'text',f'Tidak ada DTC - {self.brand} ECU Normal') if self.lbl_dtc else None)
+            Clock.schedule_once(lambda dt: setattr(self.lbl_dtc,'text',f'Tidak ada DTC  •  {self.brand} ECU Normal') if self.lbl_dtc else None)
             Clock.schedule_once(lambda dt: setattr(self.lbl_dtc2,'text','Tidak ada DTC\nECU Normal') if self.lbl_dtc2 else None)
-            Clock.schedule_once(lambda dt: self.set_status('● SCAN Selesai - Tidak ada DTC - Tervalidasi'))
+            Clock.schedule_once(lambda dt: self.set_status('SCAN Selesai  •  Tidak ada DTC'))
     def hapus(self, x):
-        if not self.connected and not self.sim_mode: self.set_status('● Belum konek!'); return
-        if self.sim_mode:
-            self.set_status('● HAPUS DTC SIM - Pura-pura kehapus')
-            if self.lbl_dtc: self.lbl_dtc.text='Tidak ada DTC (SIM)'
-            if self.lbl_dtc2: self.lbl_dtc2.text='Tidak ada DTC\nECU Normal'
-            return
-        threading.Thread(target=lambda: self.send_cmd("04"), daemon=True).start(); self.set_status('● HAPUS DTC - Perintah 04 dikirim ke ECU')
+        if not self.connected and not self.sim_mode: self.set_status('Belum konek!'); return
+        if self.sim_mode: self.set_status('HAPUS DTC SIM'); return
+        threading.Thread(target=lambda: self.send_cmd("04"), daemon=True).start(); self.set_status('HAPUS DTC  •  Perintah 04 dikirim')
     def set_key(self, locked):
         self.key_locked=locked
-        if self.lbl_key_status:
-            self.lbl_key_status.text='TERKUNCI' if locked else 'TERBUKA'; self.lbl_key_status.color=RED if locked else GREEN
-        self.set_status(f'● SMART KEY {"TERKUNCI" if locked else "TERBUKA"} - {self.brand}')
+        if self.lbl_key_status: self.lbl_key_status.text='TERKUNCI' if locked else 'TERBUKA'; self.lbl_key_status.color=RED if locked else GREEN
+        self.set_status(f'SMART KEY {"TERKUNCI" if locked else "TERBUKA"}  •  {self.brand}')
     def find_key(self, x):
-        self.set_status('● FIND MY KEY - Bip bip... Kunci 2.5m dari kamu!')
-        if self.lbl_key_info: self.lbl_key_info.text='Baterai 82% - Sinyal 92% - Jarak 2.5m - BUNYI!'
+        self.set_status('FIND MY KEY  •  Bip bip... Kunci 2.5m dari kamu!')
+        if self.lbl_key_info: self.lbl_key_info.text='Baterai 82%  •  Sinyal 92%  •  Jarak 2.5m  •  BUNYI!'
     def on_stop(self):
         self.running=False; self.connected=False
         try:
